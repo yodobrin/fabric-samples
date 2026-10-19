@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "DeploymentPlan",
+    "displayName": "bronze-silver-gold-semantic"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "31b30c6e-35a9-47ae-b4f4-406a81f46a47"
+  }
+}

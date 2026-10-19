@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Report",
+    "displayName": "Caldova_Drug_Recall_Overview",
+    "description": "One-page pharmacovigilance overview sourced from the Caldova Gold Warehouse."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "bd027b43-6ceb-ba14-4875-55a46e1a735b"
+  }
+}

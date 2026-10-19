@@ -1,0 +1,72 @@
+{
+  "name": "caldova-lifecycle",
+  "displayName": "Caldova lifecycle sample",
+  "version": "0.1.0-preview",
+  "status": "validation-pending",
+  "lastValidatedDate": "2026-10-11",
+  "workspaceDirectory": "workspace",
+  "presentationTemplateDirectory": "templates/presentation",
+  "itemCount": 17,
+  "baseItemCount": 14,
+  "presentationTemplateItemCount": 3,
+  "items": {
+    "Lakehouse": [
+      "Caldova_Bronze",
+      "Caldova_Silver"
+    ],
+    "Warehouse": [
+      "Caldova_Gold"
+    ],
+    "Notebook": [
+      "NB_Common",
+      "NB_Bronze_Ingest",
+      "NB_Silver_Transform",
+      "NB_Gold_Publish",
+      "NB_Bootstrap_Warehouse",
+      "NB_Validate_Environment",
+      "NB_Refresh_Caldova_Model"
+    ],
+    "DataPipeline": [
+      "PL_Orchestrate_Recall_Medallion",
+      "PL_Refresh_Caldova_Insights"
+    ],
+    "VariableLibrary": [
+      "VL_Caldova"
+    ],
+    "SemanticModel": [
+      "Caldova_Recall_Model"
+    ],
+    "Report": [
+      "Caldova_Drug_Recall_Overview"
+    ],
+    "DeploymentPlan": [
+      "baseline",
+      "bronze-silver-gold-semantic"
+    ]
+  },
+  "expectedResults": {
+    "bronzeRows": 658,
+    "silverAcceptedRows": 657,
+    "silverRejectedRows": 1,
+    "goldSummaryRows": 98,
+    "validationPasses": 18,
+    "validationMismatches": 0,
+    "validationErrors": 0
+  },
+  "portableBindings": {
+    "workspaceSentinel": "00000000-0000-0000-0000-000000000000",
+    "semanticModelSqlEndpointPlaceholder": "REPLACE_WITH_TARGET_WAREHOUSE_SQL_ENDPOINT",
+    "semanticModelWarehouseIdPlaceholder": "REPLACE_WITH_TARGET_WAREHOUSE_ID"
+  },
+  "requiredCapabilities": [
+    "Fabric Git integration",
+    "Deployment Plans",
+    "Variable Library",
+    "Lakehouse",
+    "Warehouse",
+    "Notebook",
+    "Data pipeline",
+    "Direct Lake semantic model",
+    "Power BI report"
+  ]
+}

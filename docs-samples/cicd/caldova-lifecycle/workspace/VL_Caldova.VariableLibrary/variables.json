@@ -1,0 +1,23 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/variableLibrary/definition/variables/1.0.0/schema.json",
+  "variables": [
+    {
+      "name": "ingest_window_start",
+      "note": "Inclusive start of the reporting window the medallion loads. Shared: identical in dev, test and prod, so it lives here as the default and appears in no value set override.",
+      "type": "String",
+      "value": "2024-01-01"
+    },
+    {
+      "name": "ingest_window_end",
+      "note": "Exclusive end of the reporting window the medallion loads. Shared: identical in dev, test and prod, so it lives here as the default and appears in no value set override.",
+      "type": "String",
+      "value": "2025-01-01"
+    },
+    {
+      "name": "max_records",
+      "note": "Upper bound on records pulled from openFDA. Keeps a stage run fast and reproducible. Shared: identical in dev, test and prod, so it lives here as the default and appears in no value set override.",
+      "type": "Integer",
+      "value": 1000
+    }
+  ]
+}

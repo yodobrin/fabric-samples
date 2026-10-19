@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "DataPipeline",
+    "displayName": "PL_Refresh_Caldova_Insights",
+    "description": "Refreshes the Caldova Direct Lake semantic model."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "b592c516-c29d-a957-47c0-a0b6a5ed0229"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "NB_Validate_Environment",
+    "description": "Permanent validation notebook: reduces a medallion environment to a fingerprint and asserts gate or compare."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "c77be660-106f-4ff1-863b-ff449467c0d9"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "NB_Gold_Publish",
+    "description": "Publishes monthly recall aggregates from Silver to the Gold Warehouse."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "496b0876-d38b-4ea4-86f4-9c75f7d1254b"
+  }
+}

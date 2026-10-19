@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "NB_Common",
+    "description": "Shared environment binding for the Caldova medallion notebooks: workspace context, ring-aware Fabric API host, item resolution, and OneLake paths."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "00c39f56-6085-bc84-4c50-6c336206399f"
+  }
+}

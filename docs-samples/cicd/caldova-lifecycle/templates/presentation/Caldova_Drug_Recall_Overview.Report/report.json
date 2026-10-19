@@ -1,0 +1,112 @@
+{
+  "config": "{\"version\":\"5.66\",\"themeCollection\":{\"baseTheme\":{\"name\":\"CY24SU10\",\"version\":{\"visual\":\"1.8.95\",\"report\":\"2.0.95\",\"page\":\"1.3.95\"},\"type\":2}},\"activeSectionIndex\":0,\"defaultDrillFilterOtherVisuals\":true,\"settings\":{\"useNewFilterPaneExperience\":true,\"useStylableVisualContainerHeader\":true,\"useEnhancedTooltips\":true,\"useDefaultAggregateDisplayName\":true}}",
+  "layoutOptimization": 0,
+  "resourcePackages": [
+    {
+      "resourcePackage": {
+        "disabled": false,
+        "items": [
+          {
+            "name": "CY24SU10",
+            "path": "BaseThemes/CY24SU10.json",
+            "type": 202
+          }
+        ],
+        "name": "SharedResources",
+        "type": 2
+      }
+    }
+  ],
+  "sections": [
+    {
+      "config": "{}",
+      "displayName": "Recall Overview",
+      "displayOption": 1,
+      "filters": "[]",
+      "height": 720.00,
+      "name": "caldovaRecallOverview",
+      "visualContainers": [
+        {
+          "config": "{\"name\":\"classificationDistribution\",\"layouts\":[{\"id\":0,\"position\":{\"x\":630,\"y\":190,\"width\":300,\"height\":480,\"z\":1000,\"tabOrder\":1000}}],\"singleVisual\":{\"visualType\":\"clusteredBarChart\",\"projections\":{\"Category\":[{\"queryRef\":\"monthly_recall_summary.classification\",\"active\":true}],\"Y\":[{\"queryRef\":\"monthly_recall_summary.Total Recalls\"}]},\"prototypeQuery\":{\"Version\":2,\"From\":[{\"Name\":\"m\",\"Entity\":\"monthly_recall_summary\",\"Type\":0}],\"Select\":[{\"Column\":{\"Expression\":{\"SourceRef\":{\"Source\":\"m\"}},\"Property\":\"classification\"},\"Name\":\"monthly_recall_summary.classification\",\"NativeReferenceName\":\"classification\"},{\"Measure\":{\"Expression\":{\"SourceRef\":{\"Source\":\"m\"}},\"Property\":\"Total Recalls\"},\"Name\":\"monthly_recall_summary.Total Recalls\",\"NativeReferenceName\":\"Total Recalls\"}]},\"columnProperties\":{\"monthly_recall_summary.classification\":{\"displayName\":\"Classification\"},\"monthly_recall_summary.Total Recalls\":{\"displayName\":\"Total Recalls\"}},\"drillFilterOtherVisuals\":true,\"vcObjects\":{\"title\":[{\"properties\":{\"show\":{\"expr\":{\"Literal\":{\"Value\":\"true\"}}},\"text\":{\"expr\":{\"Literal\":{\"Value\":\"'Recalls by FDA classification'\"}}}}}]}}}",
+          "filters": "[]",
+          "height": 480.00,
+          "queryBinary": "H4sIAAAAAAAEAK2STU/DMAyG/wrKOUIt4tTjPuCABmObxgFNU5QaFtQmlZMAVdX/jp2OrwFCQtzixH7fx447MXZ1rWzpRXHbiSXQORh9HQHbiQpquVMN7FNE0Yn0wIc1oDfOiuJEijN0dSq/VDWIQtRCiinJhJYDZ8OuarcIWlXV1kfSIgkpVm1DyVm/kWRbgQ5JYuyqWFt2mD43CH4wITIXUcMC7t6D5NT3UszRNYDJTVeKSu6MVoEL6fGV6VuM44N8Tg/mkX0AwWrYV3+R7cQMlI8IfyZduaCqo0XC8b+Dfk7/ifNAlEZ7hSXgqE2znRgSTQ0UuTyg/ue59/2GEkbGlsbec+kcTfp3Op6jiw1dDytHIg8DFceZzDeplJdvAWXc83bpYs2Q5H8qP+rdkIt7GpqIltYoz7KsZ8C3Jc177hd0ZLUZBDTaXxhe6ZxJXwAOWH5+BgMAAA==",
+          "width": 300.00,
+          "x": 630.00,
+          "y": 190.00,
+          "z": 1000.00
+        },
+        {
+          "config": "{\"name\":\"latestReport\",\"layouts\":[{\"id\":0,\"position\":{\"x\":950,\"y\":72,\"width\":285,\"height\":90,\"z\":1000,\"tabOrder\":1000}}],\"singleVisual\":{\"visualType\":\"multiRowCard\",\"projections\":{\"Values\":[{\"queryRef\":\"monthly_recall_summary.Latest Report Date\"}]},\"prototypeQuery\":{\"Version\":2,\"From\":[{\"Name\":\"m\",\"Entity\":\"monthly_recall_summary\",\"Type\":0}],\"Select\":[{\"Measure\":{\"Expression\":{\"SourceRef\":{\"Source\":\"m\"}},\"Property\":\"Latest Report Date\"},\"Name\":\"monthly_recall_summary.Latest Report Date\",\"NativeReferenceName\":\"Latest Report Date\"}]},\"columnProperties\":{\"monthly_recall_summary.Latest Report Date\":{\"displayName\":\"Latest report date\"}},\"drillFilterOtherVisuals\":true}}",
+          "filters": "[]",
+          "height": 90.00,
+          "queryBinary": "H4sIAAAAAAAEAG1RS0/DMAz+K5PPFdrg1iNQOIyh0aFxQNUUpYYFtUnkJLCq6n/HzsbjsJvt+Hs5I9y4vle2DVC+jrBBrqPRTwlpuFVRbfbK42kFyhHygxRbpGCchfKygDtyfYY/qh6hhB4KqJgmDtI4G/fdsCPUqut2ITEXUxTwPHhenk9NwbId6pgpVqhCIhSJ6uAJw1GFrblEGmt8+2uy1DQVsCbnkbLcg4oY4qxG7yjOOAICL/wYO+vl4gxGINF8ih4SWo0nhnP0DQtcG9sa+y7e1mRyQi7vySXP4+Nx2eUHx+Q80s+bDJQj19imPBeMDLauSyJ3Vfxne2EN98XVJJl/P2DBTXVAnYRhhZGMDksj37WYWOIbL/2Bu+IBAAA=",
+          "width": 285.00,
+          "x": 950.00,
+          "y": 72.00,
+          "z": 1000.00
+        },
+        {
+          "config": "{\"name\":\"monthlyTrend\",\"layouts\":[{\"id\":0,\"position\":{\"x\":20,\"y\":190,\"width\":590,\"height\":480,\"z\":1000,\"tabOrder\":1000}}],\"singleVisual\":{\"visualType\":\"lineChart\",\"projections\":{\"Category\":[{\"queryRef\":\"monthly_recall_summary.month_start\",\"active\":true}],\"Y\":[{\"queryRef\":\"monthly_recall_summary.Total Recalls\"}]},\"prototypeQuery\":{\"Version\":2,\"From\":[{\"Name\":\"m\",\"Entity\":\"monthly_recall_summary\",\"Type\":0}],\"Select\":[{\"Column\":{\"Expression\":{\"SourceRef\":{\"Source\":\"m\"}},\"Property\":\"month_start\"},\"Name\":\"monthly_recall_summary.month_start\",\"NativeReferenceName\":\"month_start\"},{\"Measure\":{\"Expression\":{\"SourceRef\":{\"Source\":\"m\"}},\"Property\":\"Total Recalls\"},\"Name\":\"monthly_recall_summary.Total Recalls\",\"NativeReferenceName\":\"Total Recalls\"}]},\"columnProperties\":{\"monthly_recall_summary.month_start\":{\"displayName\":\"Month Start\"},\"monthly_recall_summary.Total Recalls\":{\"displayName\":\"Total Recalls\"}},\"drillFilterOtherVisuals\":true,\"vcObjects\":{\"title\":[{\"properties\":{\"show\":{\"expr\":{\"Literal\":{\"Value\":\"true\"}}},\"text\":{\"expr\":{\"Literal\":{\"Value\":\"'Monthly recall trend'\"}}}}}]}}}",
+          "filters": "[]",
+          "height": 480.00,
+          "queryBinary": "H4sIAAAAAAAEAJ1STUsDQQz9K5LzIK142qO1etBKbUsvUpZhNtqR+VjmQ7os+99NptpWUQRvyeTlvZdkeph4a6VrIlRPPSyR4qTVY8bQXcskl1vZ4gcEqh5KgYM1hqi9g+pCwE3wtrQ/SItQgQUBU6JJHSfepa3p6oBKGlPHTFxEIWDVtQQeDRtBsgZVKhQTb7J1rDDdtQHjXoSc+RwULvD5mBSlYRAwD77FcFSrY5IhAVU+Df3o4fwUzNik31gBAzqFp60Hwh5mKGMO+G+DK5+kOVsUI/Fvi1/hv5n8Rroh2ivtGu1e2Mw86LJyCm+Dzy09769Ntl5p7zQA5yMx3pRWvvsCm1wq3MUPa74LaV2KUz5Scdjca4dLaVvDaxl44MPvGFMy3aHKzDXDFLSKd5r/0nggsXcFMVGpfwIAAA==",
+          "width": 590.00,
+          "x": 20.00,
+          "y": 190.00,
+          "z": 1000.00
+        },
+        {
+          "config": "{\"name\":\"ongoingRate\",\"layouts\":[{\"id\":0,\"position\":{\"x\":640,\"y\":72,\"width\":285,\"height\":90,\"z\":1000,\"tabOrder\":1000}}],\"singleVisual\":{\"visualType\":\"multiRowCard\",\"projections\":{\"Values\":[{\"queryRef\":\"monthly_recall_summary.Ongoing Recall Rate\"}]},\"prototypeQuery\":{\"Version\":2,\"From\":[{\"Name\":\"m\",\"Entity\":\"monthly_recall_summary\",\"Type\":0}],\"Select\":[{\"Measure\":{\"Expression\":{\"SourceRef\":{\"Source\":\"m\"}},\"Property\":\"Ongoing Recall Rate\"},\"Name\":\"monthly_recall_summary.Ongoing Recall Rate\",\"NativeReferenceName\":\"Ongoing Recall Rate\"}]},\"columnProperties\":{\"monthly_recall_summary.Ongoing Recall Rate\":{\"displayName\":\"Ongoing recall rate\"}},\"drillFilterOtherVisuals\":true}}",
+          "filters": "[]",
+          "height": 90.00,
+          "queryBinary": "H4sIAAAAAAAEAG2RTU/DMAyG/8rkc4Q2uPUIFA5oMDo0DqiaotRsQW1SOQmsqvrfsbPxcdjNX+/72MkIN77rtGsCFG8jrJHjaM1zQhpuddTrve7xNALFCLkhwQYpWO+guFRwR77L8kfdIRTQgYKSbeIgiXdx3w5bQqPbdhsSe7GFgpeh5+H5VCvGtmhitliiDolQEOWhJwxHCq/mExms8P0vyahpUrAi3yNl3JPbeet2syrjZpWOCDzxs9nZZS7OiUQT7acQkdAZPFmcBdSMuLau4YastyKbj+TwnnzquXx8X170gy/lkySf11ko71xhk3JdNFLY+DYJ70r9d3tlhv/iaJKzf/9gwUl5QJPEYYmRrAkPVn5sMTHiG80dAY3lAQAA",
+          "width": 285.00,
+          "x": 640.00,
+          "y": 72.00,
+          "z": 1000.00
+        },
+        {
+          "config": "{\"name\":\"ongoingRecalls\",\"layouts\":[{\"id\":0,\"position\":{\"x\":330,\"y\":72,\"width\":285,\"height\":90,\"z\":1000,\"tabOrder\":1000}}],\"singleVisual\":{\"visualType\":\"multiRowCard\",\"projections\":{\"Values\":[{\"queryRef\":\"monthly_recall_summary.Ongoing Recalls\"}]},\"prototypeQuery\":{\"Version\":2,\"From\":[{\"Name\":\"m\",\"Entity\":\"monthly_recall_summary\",\"Type\":0}],\"Select\":[{\"Measure\":{\"Expression\":{\"SourceRef\":{\"Source\":\"m\"}},\"Property\":\"Ongoing Recalls\"},\"Name\":\"monthly_recall_summary.Ongoing Recalls\",\"NativeReferenceName\":\"Ongoing Recalls\"}]},\"columnProperties\":{\"monthly_recall_summary.Ongoing Recalls\":{\"displayName\":\"Ongoing recalls\"}},\"drillFilterOtherVisuals\":true}}",
+          "filters": "[]",
+          "height": 90.00,
+          "queryBinary": "H4sIAAAAAAAEAG2RTU/DMAyG/wryOUIb3HoECgc0GB0aB1RNUWq2oDapnARWVf3v2Nn4EHCzHft9XjsjXPqu064JUDyPsEKOozUPCWm40lGvdrrHYwsUI+QHCdZIwXoHxZmCa/JdHr/THUIBHSgoWSYOkngXd+2wITS6bTchsRZLKHgcem6eTbVibIsmZokF6pAIBVHue8JwoLA1n8hghS/fSUZNk4Il+R4p4+7d1lu3PakyLgC/frr618jp7wHpj/ZNSEjoDB7H/wjXLH1hXcNFsbQkmxfj8IZ86rl8uCmbe+XteA3JZ3UelNtW2KRclxkprH2bhHWufqo9McO/czTJql93n3NS7tEkUVhgJGvCrZVfmk+M+ABc55YK2QEAAA==",
+          "width": 285.00,
+          "x": 330.00,
+          "y": 72.00,
+          "z": 1000.00
+        },
+        {
+          "config": "{\"name\":\"reasonDistribution\",\"layouts\":[{\"id\":0,\"position\":{\"x\":950,\"y\":190,\"width\":310,\"height\":480,\"z\":1000,\"tabOrder\":1000}}],\"singleVisual\":{\"visualType\":\"clusteredBarChart\",\"projections\":{\"Category\":[{\"queryRef\":\"monthly_recall_summary.reason_category\",\"active\":true}],\"Y\":[{\"queryRef\":\"monthly_recall_summary.Total Recalls\"}]},\"prototypeQuery\":{\"Version\":2,\"From\":[{\"Name\":\"m\",\"Entity\":\"monthly_recall_summary\",\"Type\":0}],\"Select\":[{\"Column\":{\"Expression\":{\"SourceRef\":{\"Source\":\"m\"}},\"Property\":\"reason_category\"},\"Name\":\"monthly_recall_summary.reason_category\",\"NativeReferenceName\":\"reason_category\"},{\"Measure\":{\"Expression\":{\"SourceRef\":{\"Source\":\"m\"}},\"Property\":\"Total Recalls\"},\"Name\":\"monthly_recall_summary.Total Recalls\",\"NativeReferenceName\":\"Total Recalls\"}]},\"columnProperties\":{\"monthly_recall_summary.reason_category\":{\"displayName\":\"Reason Category\"},\"monthly_recall_summary.Total Recalls\":{\"displayName\":\"Total Recalls\"}},\"drillFilterOtherVisuals\":true,\"vcObjects\":{\"title\":[{\"properties\":{\"show\":{\"expr\":{\"Literal\":{\"Value\":\"true\"}}},\"text\":{\"expr\":{\"Literal\":{\"Value\":\"'Recalls by reason category'\"}}}}}]}}}",
+          "filters": "[]",
+          "height": 480.00,
+          "queryBinary": "H4sIAAAAAAAEAK2STU/DMAyG/wrKOUIt4tTjPuCABmObxgFNU5QaFtQmlZMAVdX/jp2OrwFCQtxix37fJ447MXZ1rWzpRXHbiSXQORh9HQHbiQpquVMN7EtE0Yl0wYc1oDfOiuJEijN0dWq/VDWIQtRCiinJhJYDZ8OuarcIWlXV1kfSIgkpVm1DxVm/kWRbgQ5JYuyqWFt2mD43CH4wITIXUcMC7t6D5NT3UszRNYDJDUF5Z7daBbh3ZEO3r1DfchwfNnB9MI/sBAhWw779q3AnZpSLCH+GXbmgqqNFAvK/o34u/wn0QJSme4Ul4KhN450YEg0JM5cH1P89+r7fUMXI2NLYe+6do0l/T8dzdLGh9LB2pPIwYHGcyXyTWnkBF1DGPXCXEmumJIBT+VHvhlzc0/CKaGmV8izLeiZ8W9S85weDjqw2g4BG+wvDa50z6QvXdlj7CgMAAA==",
+          "width": 310.00,
+          "x": 950.00,
+          "y": 190.00,
+          "z": 1000.00
+        },
+        {
+          "config": "{\"name\":\"reportTitle\",\"layouts\":[{\"id\":0,\"position\":{\"x\":20,\"y\":12,\"width\":1240,\"height\":48,\"z\":1000,\"tabOrder\":1000}}],\"singleVisual\":{\"visualType\":\"textbox\",\"drillFilterOtherVisuals\":true,\"objects\":{\"general\":[{\"properties\":{\"paragraphs\":[{\"textRuns\":[{\"value\":\"Caldova Drug Recall Overview\",\"textStyle\":{\"fontSize\":\"24pt\",\"fontWeight\":\"bold\"}}]}]}}]}}}",
+          "filters": "[]",
+          "height": 48.00,
+          "width": 1240.00,
+          "x": 20.00,
+          "y": 12.00,
+          "z": 1000.00
+        },
+        {
+          "config": "{\"name\":\"totalRecalls\",\"layouts\":[{\"id\":0,\"position\":{\"x\":20,\"y\":72,\"width\":285,\"height\":90,\"z\":1000,\"tabOrder\":1000}}],\"singleVisual\":{\"visualType\":\"multiRowCard\",\"projections\":{\"Values\":[{\"queryRef\":\"monthly_recall_summary.Total Recalls\"}]},\"prototypeQuery\":{\"Version\":2,\"From\":[{\"Name\":\"m\",\"Entity\":\"monthly_recall_summary\",\"Type\":0}],\"Select\":[{\"Measure\":{\"Expression\":{\"SourceRef\":{\"Source\":\"m\"}},\"Property\":\"Total Recalls\"},\"Name\":\"monthly_recall_summary.Total Recalls\",\"NativeReferenceName\":\"Total Recalls\"}]},\"columnProperties\":{\"monthly_recall_summary.Total Recalls\":{\"displayName\":\"Total recalls\"}},\"drillFilterOtherVisuals\":true}}",
+          "filters": "[]",
+          "height": 90.00,
+          "queryBinary": "H4sIAAAAAAAEAG2RTU/DMAyG/wryOUIb3HoECgc0NLppHFA1RalhQW1SOQmsqvrfsbPxqd1sx36f184I177rtGsCFM8jrJDjaM1jQhpudNSrne7x2ALFCPlBgg1SsN5BcaHglnyXxx90h1BABwpKlomDJN7FXTtsCY1u221IrMUSCtZDz82zqVaMbdHELLFAHRKhIMp9TxgOFLbmExms8OUnyahpUrAk3yNl3NpH3Z5VGRaA3748nbRx/rdduqN9FwoSOoPH4X+iNcteWddY9ypmlmTzShzekU89lw/XZFtvvBcvIPmszoNy1QqblOsyI4WNb5OQLtVvtSdm+A+OJlny++JzTso9miQKC4xkTbi38j/ziRGfxg9CKtMBAAA=",
+          "width": 285.00,
+          "x": 20.00,
+          "y": 72.00,
+          "z": 1000.00
+        }
+      ],
+      "width": 1280.00
+    }
+  ]
+}

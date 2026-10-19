@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "Caldova_Recall_Model",
+    "description": "Direct Lake semantic model over the Caldova Gold monthly recall summary."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "cd3d8099-2f52-99cf-4ae5-b1b84bf1aeb0"
+  }
+}

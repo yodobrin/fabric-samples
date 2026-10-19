@@ -1,0 +1,63 @@
+table monthly_recall_summary
+	lineageTag: 186c3643-e692-5ec0-a12a-7821629d2bed
+
+	measure 'Total Recalls' = SUM('monthly_recall_summary'[recall_count])
+		formatString: #,0
+
+	measure 'Ongoing Recalls' = SUM('monthly_recall_summary'[ongoing_recall_count])
+		formatString: #,0
+
+	measure 'Ongoing Recall Rate' = DIVIDE([Ongoing Recalls], [Total Recalls])
+		formatString: 0.0%
+
+	measure 'Latest Report Date' = MAX('monthly_recall_summary'[latest_report_date])
+		formatString: MMM d, yyyy
+
+	column month_start
+		dataType: dateTime
+		formatString: MMM yyyy
+		summarizeBy: none
+		sourceColumn: month_start
+
+	column classification
+		dataType: string
+		summarizeBy: none
+		sourceColumn: classification
+
+	column reason_category
+		dataType: string
+		summarizeBy: none
+		sourceColumn: reason_category
+
+	column recall_count
+		dataType: int64
+		isHidden
+		summarizeBy: sum
+		sourceColumn: recall_count
+
+	column affected_firm_count
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: affected_firm_count
+
+	column ongoing_recall_count
+		dataType: int64
+		isHidden
+		summarizeBy: sum
+		sourceColumn: ongoing_recall_count
+
+	column latest_report_date
+		dataType: dateTime
+		isHidden
+		formatString: MMM d, yyyy
+		summarizeBy: none
+		sourceColumn: latest_report_date
+
+	partition monthly_recall_summary = entity
+		mode: directLake
+		source
+			entityName: monthly_recall_summary
+			schemaName: dbo
+			expressionSource: DatabaseQuery
+

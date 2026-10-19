@@ -1,0 +1,40 @@
+$schema: https://developer.microsoft.com/json-schemas/fabric/item/deploymentPlan/definition/plan/1.0.0/schema.json
+version: 1.0.0
+groups:
+  - name: Caldova_Bronze_Lakehouse
+    logicalId: ca3ededa-96bc-4d0d-b9a4-604a3afa116a
+    postActions:
+      - name: NB_Bronze_Ingest_SynapseNotebook
+        job:
+          type: Execute
+          logicalId: ab1eb8aa-1ab0-4dc9-bf88-b98938629056
+  - name: Caldova_Silver_Lakehouse
+    logicalId: b47b7620-fe0a-446e-ba1a-4f8decb5a296
+    postActions:
+      - name: NB_Silver_Transform_SynapseNotebook
+        job:
+          type: Execute
+          logicalId: 1c5e39a8-232d-4b3a-990e-d4a5c75e2516
+    dependsOn:
+      - groupName: Caldova_Bronze_Lakehouse
+  - name: Caldova_Gold_Warehouse
+    logicalId: 1afa468e-8ec7-4db7-aaef-3b04eeaa264c
+    postActions:
+      - name: NB_Bootstrap_Warehouse_SynapseNotebook
+        job:
+          type: Execute
+          logicalId: fe7c95e2-f7e2-41ca-b155-866ffb684d86
+      - name: NB_Gold_Publish_SynapseNotebook
+        job:
+          type: Execute
+          logicalId: 496b0876-d38b-4ea4-86f4-9c75f7d1254b
+        dependsOn:
+          - actionName: NB_Bootstrap_Warehouse_SynapseNotebook
+      - name: NB_Validate_Environment_SynapseNotebook
+        job:
+          type: Execute
+          logicalId: c77be660-106f-4ff1-863b-ff449467c0d9
+        dependsOn:
+          - actionName: NB_Gold_Publish_SynapseNotebook
+    dependsOn:
+      - groupName: Caldova_Silver_Lakehouse

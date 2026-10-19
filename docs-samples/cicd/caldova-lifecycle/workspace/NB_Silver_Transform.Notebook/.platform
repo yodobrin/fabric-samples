@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "NB_Silver_Transform",
+    "description": "Transforms Bronze recalls into conformed Silver tables."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "1c5e39a8-232d-4b3a-990e-d4a5c75e2516"
+  }
+}

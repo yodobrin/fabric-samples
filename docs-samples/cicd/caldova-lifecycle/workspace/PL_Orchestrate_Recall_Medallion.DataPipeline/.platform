@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "DataPipeline",
+    "displayName": "PL_Orchestrate_Recall_Medallion",
+    "description": "Runs Bronze, Silver, and Gold in medallion order."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "64e2b38e-5d3b-a2ed-40b4-f9a527ba5995"
+  }
+}

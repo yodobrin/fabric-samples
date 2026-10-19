@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Lakehouse",
+    "displayName": "Caldova_Bronze"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "ca3ededa-96bc-4d0d-b9a4-604a3afa116a"
+  }
+}

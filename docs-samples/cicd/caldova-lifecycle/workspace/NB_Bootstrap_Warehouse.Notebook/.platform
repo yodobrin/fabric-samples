@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "NB_Bootstrap_Warehouse",
+    "description": "Permanent idempotent bootstrap for the Caldova Gold Warehouse schema."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "fe7c95e2-f7e2-41ca-b155-866ffb684d86"
+  }
+}

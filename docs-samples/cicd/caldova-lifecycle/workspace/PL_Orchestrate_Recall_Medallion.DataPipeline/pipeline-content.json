@@ -1,0 +1,188 @@
+{
+  "properties": {
+    "description": "Runs the Bronze, Silver, and Gold notebooks in medallion order, then refreshes the Caldova semantic model. The Gold Warehouse load happens inside NB_Gold_Publish by using the Spark connector for Fabric Data Warehouse.",
+    "activities": [
+      {
+        "type": "TridentNotebook",
+        "typeProperties": {
+          "notebookId": "ab1eb8aa-1ab0-4dc9-bf88-b98938629056",
+          "workspaceId": "00000000-0000-0000-0000-000000000000",
+          "parameters": {
+            "as_of_date": {
+              "value": {
+                "value": "@pipeline().parameters.as_of_date",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "run_mode": {
+              "value": {
+                "value": "@pipeline().parameters.run_mode",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "max_records": {
+              "value": {
+                "value": "@pipeline().libraryVariables.VL_Caldova_max_records",
+                "type": "Expression"
+              },
+              "type": "int"
+            },
+            "window_start": {
+              "value": {
+                "value": "@pipeline().libraryVariables.VL_Caldova_ingest_window_start",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "window_end": {
+              "value": {
+                "value": "@pipeline().libraryVariables.VL_Caldova_ingest_window_end",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        },
+        "policy": {
+          "timeout": "0.02:00:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "Ingest Bronze",
+        "dependsOn": []
+      },
+      {
+        "type": "TridentNotebook",
+        "typeProperties": {
+          "notebookId": "1c5e39a8-232d-4b3a-990e-d4a5c75e2516",
+          "workspaceId": "00000000-0000-0000-0000-000000000000",
+          "parameters": {
+            "as_of_date": {
+              "value": {
+                "value": "@pipeline().parameters.as_of_date",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "run_mode": {
+              "value": {
+                "value": "@pipeline().parameters.run_mode",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        },
+        "policy": {
+          "timeout": "0.02:00:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "Transform Silver",
+        "dependsOn": [
+          {
+            "activity": "Ingest Bronze",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "TridentNotebook",
+        "typeProperties": {
+          "notebookId": "496b0876-d38b-4ea4-86f4-9c75f7d1254b",
+          "workspaceId": "00000000-0000-0000-0000-000000000000",
+          "parameters": {
+            "as_of_date": {
+              "value": {
+                "value": "@pipeline().parameters.as_of_date",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "run_mode": {
+              "value": {
+                "value": "@pipeline().parameters.run_mode",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        },
+        "policy": {
+          "timeout": "0.02:00:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "Publish Gold",
+        "dependsOn": [
+          {
+            "activity": "Transform Silver",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "TridentNotebook",
+        "typeProperties": {
+          "notebookId": "87462d1a-f9e3-4faf-ada9-ec205d18caaf",
+          "workspaceId": "00000000-0000-0000-0000-000000000000"
+        },
+        "policy": {
+          "timeout": "0.00:20:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "Refresh Caldova semantic model",
+        "dependsOn": [
+          {
+            "activity": "Publish Gold",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      }
+    ],
+    "parameters": {
+      "as_of_date": {
+        "type": "string",
+        "defaultValue": "2024-12-31"
+      },
+      "run_mode": {
+        "type": "string",
+        "defaultValue": "full"
+      }
+    },
+    "libraryVariables": {
+      "VL_Caldova_max_records": {
+        "type": "Int",
+        "variableName": "max_records",
+        "libraryName": "VL_Caldova"
+      },
+      "VL_Caldova_ingest_window_start": {
+        "type": "String",
+        "variableName": "ingest_window_start",
+        "libraryName": "VL_Caldova"
+      },
+      "VL_Caldova_ingest_window_end": {
+        "type": "String",
+        "variableName": "ingest_window_end",
+        "libraryName": "VL_Caldova"
+      }
+    }
+  }
+}
