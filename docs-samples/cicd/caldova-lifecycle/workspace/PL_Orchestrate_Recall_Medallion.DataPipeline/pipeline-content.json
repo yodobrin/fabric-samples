@@ -1,6 +1,6 @@
 {
   "properties": {
-    "description": "Runs the Bronze, Silver, and Gold notebooks in medallion order, then refreshes the Caldova semantic model. The Gold Warehouse load happens inside NB_Gold_Publish by using the Spark connector for Fabric Data Warehouse.",
+    "description": "Runs Bronze, Silver and Gold, including the small JDBC Warehouse load, then refreshes the Caldova semantic model.",
     "activities": [
       {
         "type": "TridentNotebook",

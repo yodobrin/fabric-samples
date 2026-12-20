@@ -1,0 +1,32 @@
+parameters:
+  - name: target
+    type: string
+    values: [baseline, test, production]
+steps:
+  - checkout: self
+  - ${{ if ne(parameters.target, 'baseline') }}:
+    - download: current
+      artifact: release
+  - ${{ if eq(parameters.target, 'production') }}:
+    - download: current
+      artifact: tested
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: '3.11'
+  - bash: |
+      set -eu
+      if [ "${{ parameters.target }}" != baseline ]; then
+        cp "$(Pipeline.Workspace)/release/release.json" .
+      fi
+      if [ "${{ parameters.target }}" = production ]; then
+        cp "$(Pipeline.Workspace)/tested/test-receipt.json" .
+      fi
+      pip install -r requirements-release.txt
+  - task: AzureCLI@2
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+    inputs:
+      azureSubscription: caldova-practice
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: python scripts/release.py ${{ parameters.target }}

@@ -40,11 +40,6 @@ groups:
       - groupName: Caldova_Silver_Lakehouse
   - name: Caldova_Recall_Model_dataset
     logicalId: cd3d8099-2f52-99cf-4ae5-b1b84bf1aeb0
-    postActions:
-      - name: NB_Refresh_Caldova_Model_SynapseNotebook
-        job:
-          type: Execute
-          logicalId: 87462d1a-f9e3-4faf-ada9-ec205d18caaf
     dependsOn:
       - groupName: Caldova_Gold_Warehouse
   - name: Caldova_Drug_Recall_Overview_report

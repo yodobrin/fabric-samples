@@ -1,5 +1,10 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/variableLibrary/definition/valueSet/1.0.0/schema.json",
   "name": "prod",
-  "variableOverrides": []
+  "variableOverrides": [
+    {
+      "name": "ingest_window_start",
+      "value": "2024-11-01"
+    }
+  ]
 }

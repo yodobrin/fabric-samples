@@ -1,0 +1,26 @@
+name: Promote Caldova
+description: Authenticate and run one transition of the practice deployment pipeline
+inputs:
+  target:
+    description: Destination stage
+    required: true
+  client-id:
+    description: Federated application ID
+    required: true
+  tenant-id:
+    description: Practice directory
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - shell: bash
+      run: pip install -r requirements-release.txt
+    - shell: bash
+      run: python scripts/release.py "$TARGET"
+      env:
+        TARGET: ${{ inputs.target }}
+        AZURE_CLIENT_ID: ${{ inputs.client-id }}
+        AZURE_TENANT_ID: ${{ inputs.tenant-id }}

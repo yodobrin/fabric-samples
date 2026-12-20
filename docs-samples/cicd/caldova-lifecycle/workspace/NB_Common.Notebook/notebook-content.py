@@ -107,6 +107,31 @@ def files_path(name, relative_path):
     """OneLake path under a Lakehouse's Files area."""
     return f"{lakehouse_root(name)}/Files/{relative_path.lstrip('/')}"
 
+
+def warehouse_connection():
+    """Use the executing identity for both bootstrap and the small Gold write."""
+    import requests
+
+    base = f"https://api.fabric.microsoft.com/v1/workspaces/{workspace_id}"
+    headers = {
+        "Authorization": "Bearer " + notebookutils.credentials.getToken("https://api.fabric.microsoft.com"),
+        "x-ms-fabric-skill": "deployment-pipelines-authoring-cli",
+    }
+    response = requests.get(f"{base}/items?type=Warehouse", headers=headers, timeout=60)
+    response.raise_for_status()
+    warehouse, = [w for w in response.json()["value"] if w["displayName"] == "Caldova_Gold"]
+    response = requests.get(f"{base}/warehouses/{warehouse['id']}", headers=headers, timeout=60)
+    response.raise_for_status()
+    server = response.json()["properties"]["connectionString"].removeprefix("tcp:")
+    server = server.split(",")[0].split(":")[0]
+    jvm = spark._sc._gateway.jvm
+    properties = jvm.java.util.Properties()
+    properties.setProperty("accessToken", notebookutils.credentials.getToken("https://database.windows.net/"))
+    return jvm.java.sql.DriverManager.getConnection(
+        f"jdbc:sqlserver://{server}:1433;database=Caldova_Gold;encrypt=true;"
+        "trustServerCertificate=false;loginTimeout=30;", properties
+    )
+
 # METADATA ********************
 
 # META {

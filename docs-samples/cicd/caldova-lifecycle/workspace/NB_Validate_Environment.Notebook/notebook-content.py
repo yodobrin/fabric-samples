@@ -49,11 +49,9 @@ GATE_CONTRACT = {
             "schema": "dbo", "table": "monthly_recall_summary",
         },
     },
-    "expect_min_rows": {
-        "bronze.raw": 1, "silver.valid": 1, "gold.summary": 1,
-        # NB_Bronze_Ingest deliberately seeds a malformed record so this table is
-        # non-empty. The reject ratio check below also bounds it from above.
-        "silver.rejected": 1,
+    "expected_rows": {
+        "2024-10-01": {"bronze.raw": 6, "silver.valid": 4, "silver.rejected": 1, "gold.summary": 3},
+        "2024-11-01": {"bronze.raw": 5, "silver.valid": 3, "silver.rejected": 1, "gold.summary": 2},
     },
     "key_columns": {
         "bronze.raw": ["recall_number"],
@@ -81,6 +79,7 @@ GATE_CONTRACT = {
     # table below. A keyless Bronze row that does NOT appear as a rejected row means the
     # pipeline dropped it silently, which is the failure worth catching here.
     "null_keys_must_be_zero": ["silver.valid", "gold.summary"],
+    # One seeded reject in six rows (Default/dev) or five (test/prod).
     "max_rejected_ratio": 0.20,
 }
 
@@ -124,7 +123,7 @@ COMPARE_CONTRACT = {
         "canon_version": "1",
         "input_snapshot_hash": None,
         "source_window": None,
-        "expected_input_mode": "openfda_live",
+        "expected_input_mode": "synthetic",
     },
     "key_columns": {},
     "provenance": {"enabled": True, "expected_item_types": ["Lakehouse", "Lakehouse", "Warehouse"]},
@@ -355,7 +354,8 @@ def resolve_gate_role(role, spec):
         token = notebookutils.credentials.getToken("https://api.fabric.microsoft.com")
         response = requests.get(
             f"https://{api_host}/v1/workspaces/{WORKSPACE_ID}/items",
-            headers={"Authorization": f"Bearer {token}"},
+            headers={"Authorization": f"Bearer {token}",
+                     "x-ms-fabric-skill": "deployment-pipelines-authoring-cli"},
             timeout=60,
         )
         response.raise_for_status()
@@ -486,14 +486,11 @@ def fingerprint(role, binding, key_columns):
         "null_key_rows": null_key_rows,
         "blank_key_rows": blank_key_rows,
         "duplicate_key_rows": duplicate_key_rows,
-        # Provenance carried ON the fingerprint so the input contract can actually be
-        # enforced later. NB_Bronze_Ingest stamps source_mode on every row precisely so a
-        # run is never ambiguous about whether it served live data or the frozen snapshot,
-        # but nothing downstream read it. Absent on tables that do not carry the column.
+        # Keep provenance separate from the content hash. A missing mode on any
+        # row must not disappear from the set of observed modes.
         "source_modes": (
-            sorted(r["source_mode"] for r in
-                   read_role_full(binding).select("source_mode").distinct().collect()
-                   if r["source_mode"] is not None)
+            sorted(r["source_mode"] or "" for r in
+                   read_role_full(binding).select("source_mode").distinct().collect())
             if "source_mode" in full_columns else None
         ),
     }
@@ -530,6 +527,8 @@ def run_gate():
         except Exception as exc:
             record("Binding", f"resolve {role}", False, str(exc), severity="ERROR")
 
+    window = notebookutils.variableLibrary.getLibrary("VL_Caldova").ingest_window_start
+    expected_rows = contract["expected_rows"][window]
     for role, binding in bindings.items():
         try:
             fp = fingerprint(role, binding, contract["key_columns"].get(role, []))
@@ -538,12 +537,8 @@ def run_gate():
             record("Structure", f"probe {role}", False, str(exc), severity="ERROR")
             continue
 
-        # A table that resolves is not a table that has data. Two of three Warehouses
-        # checked during the read-path prototype had a schema and zero rows.
-        floor = contract["expect_min_rows"].get(role)
-        if floor is not None:
-            record("Volume", f"{role} row_count >= {floor}", fp["row_count"] >= floor,
-                   {"row_count": fp["row_count"], "min": floor})
+        record("Volume", f"{role} matches the active window", fp["row_count"] == expected_rows[role],
+               {"row_count": fp["row_count"], "expected": expected_rows[role], "start": window})
 
         if role in contract["null_keys_must_be_zero"]:
             record("Quality", f"{role} has no null business keys",
@@ -561,11 +556,8 @@ def run_gate():
     rejected = REPORT["fingerprints"].get("silver.rejected")
 
     if bronze:
-        # Provenance must be physically present on Bronze, not merely declared. Without it
-        # a baseline captured from the frozen snapshot compares clean against a live
-        # candidate, which is the failure this notebook exists to prevent.
-        record("Provenance", "bronze.raw carries source_mode",
-               bool(bronze.get("source_modes")),
+        record("Provenance", "bronze.raw contains only synthetic reports",
+               bronze.get("source_modes") == ["synthetic"],
                {"source_modes": bronze.get("source_modes")})
 
     if bronze and rejected and bronze["row_count"]:
@@ -619,6 +611,12 @@ def run_derivability(bindings):
             else:
                 raise ValueError(f"unknown measure kind {kind!r} for '{out_name}'")
 
+        columns = list(spec["group_by"]) + list(spec["measures"])
+        if "aged_recall_count" in gold.columns:
+            # Independent cutoff for the fixed 2024-12-31 exercise.
+            aged = F.col("is_ongoing") & (F.col("recall_initiation_date") <= F.lit("2024-10-02").cast("date"))
+            aggregations.append(F.sum(F.when(aged, 1).otherwise(0)).alias("aged_recall_count"))
+            columns.append("aged_recall_count")
         expected = (
             silver
             .withColumn(spec["month_column"], F.trunc(spec["month_from"], "month"))
@@ -626,7 +624,6 @@ def run_derivability(bindings):
             .agg(*aggregations)
         )
 
-        columns = list(spec["group_by"]) + list(spec["measures"])
         absent = [c for c in columns if c not in gold.columns]
         if absent:
             record("Derivability", label, False,
@@ -691,15 +688,8 @@ def run_compare():
                severity="ERROR")
         return
 
-    # The rest of the declared input contract was carried but never enforced, so a baseline
-    # captured from the frozen snapshot compared clean against a live candidate and read as
-    # "identical". Only canon_version was ever checked.
-    #
-    # expected_input_mode is asserted against the source_mode stamped on the Bronze rows
-    # themselves, not against a self-declared field, so a baseline cannot simply claim to
-    # have been live. source_window and input_snapshot_hash have no such physical anchor
-    # yet; they are recorded as unenforceable rather than silently skipped, because a
-    # contract field that looks enforced and is not is the failure this notebook is about.
+    # Check the source_mode recorded on the baseline rows, not a self-declared label.
+    # The fingerprint cannot attest to source_window or input_snapshot_hash.
     expected_mode = ic.get("expected_input_mode")
     if expected_mode is not None:
         observed = set()

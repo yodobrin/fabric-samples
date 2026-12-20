@@ -2,8 +2,7 @@
   "name": "caldova-lifecycle",
   "displayName": "Caldova lifecycle sample",
   "version": "0.1.0-preview",
-  "status": "validation-pending",
-  "lastValidatedDate": "2026-10-11",
+  "status": "local-rehearsal-only",
   "workspaceDirectory": "workspace",
   "presentationTemplateDirectory": "templates/presentation",
   "itemCount": 17,
@@ -45,11 +44,33 @@
     ]
   },
   "expectedResults": {
-    "bronzeRows": 658,
-    "silverAcceptedRows": 657,
-    "silverRejectedRows": 1,
-    "goldSummaryRows": 98,
-    "validationPasses": 18,
+    "sourceMode": "synthetic",
+    "asOfDate": "2024-12-31",
+    "windowEndExclusive": "2025-01-01",
+    "windows": [
+      {
+        "valueSets": ["Default", "dev"],
+        "windowStart": "2024-10-01",
+        "bronzeRows": 6,
+        "silverAcceptedRows": 4,
+        "silverRejectedRows": 1,
+        "goldSummaryRows": 3,
+        "recallCount": 4,
+        "ongoingRecallCount": 3,
+        "enhancedAgedRecallCount": 2
+      },
+      {
+        "valueSets": ["test", "prod"],
+        "windowStart": "2024-11-01",
+        "bronzeRows": 5,
+        "silverAcceptedRows": 3,
+        "silverRejectedRows": 1,
+        "goldSummaryRows": 2,
+        "recallCount": 3,
+        "ongoingRecallCount": 2,
+        "enhancedAgedRecallCount": 1
+      }
+    ],
     "validationMismatches": 0,
     "validationErrors": 0
   },

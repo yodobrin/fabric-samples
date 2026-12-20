@@ -51,12 +51,10 @@ def main() -> int:
             "without a scheme, port, or database name."
         )
 
-    for source in sorted(TEMPLATE_ROOT.iterdir()):
-        if source.is_dir():
-            shutil.copytree(source, WORKSPACE_ROOT / source.name, dirs_exist_ok=True)
-
-    expression_path = WORKSPACE_ROOT / MODEL_EXPRESSION
-    expression = expression_path.read_text(encoding="utf-8")
+    sources = [path for path in TEMPLATE_ROOT.iterdir() if path.is_dir()]
+    if any((WORKSPACE_ROOT / source.name).exists() for source in sources):
+        raise SystemExit("Presentation items already exist. Refusing to overwrite your work.")
+    expression = (TEMPLATE_ROOT / MODEL_EXPRESSION).read_text(encoding="utf-8")
     if (
         WAREHOUSE_ID_PLACEHOLDER not in expression
         or SQL_ENDPOINT_PLACEHOLDER not in expression
@@ -68,7 +66,9 @@ def main() -> int:
 
     expression = expression.replace(WAREHOUSE_ID_PLACEHOLDER, warehouse_id)
     expression = expression.replace(SQL_ENDPOINT_PLACEHOLDER, endpoint)
-    expression_path.write_text(expression, encoding="utf-8")
+    for source in sources:
+        shutil.copytree(source, WORKSPACE_ROOT / source.name)
+    (WORKSPACE_ROOT / MODEL_EXPRESSION).write_text(expression, encoding="utf-8")
 
     print("Configured semantic model, report, and full Deployment Plan in workspace/.")
     return 0

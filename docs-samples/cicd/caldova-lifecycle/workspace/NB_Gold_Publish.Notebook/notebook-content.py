@@ -13,11 +13,8 @@
 
 # # NB_Gold_Publish
 # Builds the monthly recall aggregate from Silver, lands it in a staging table, and then
-# **writes it to the Gold Warehouse from this notebook**, using the Spark connector for
-# Fabric Data Warehouse (`synapsesql`).
-# The connector resolves the Warehouse endpoint itself from the Spark session, so no
-# hostname, no item GUID, and no Variable Library entry are needed, and it stages the data
-# and ingests it with `COPY INTO` rather than row-by-row over JDBC.
+# writes the small synthetic summary to the Warehouse. Use the same JDBC connection as
+# bootstrap because the Spark Warehouse connector requires an interactive user.
 
 
 # PARAMETERS CELL ********************
@@ -104,14 +101,40 @@ summary_df = (
 # Two writes, and they are not redundant.
 # The staging table is the Lakehouse copy of the aggregate and supports validation and Spark
 # consumers. Writing the same DataFrame directly to the Warehouse avoids waiting for the
-# Lakehouse SQL analytics endpoint to refresh. The connector resolves `Caldova_Gold` by name,
-# discovers the endpoint, stages the data, and ingests it with `COPY INTO`.
+# Lakehouse SQL analytics endpoint to refresh. This is not a bulk loading pattern.
 
 
 # CELL ********************
 
-import com.microsoft.spark.fabric
-from com.microsoft.spark.fabric.Constants import Constants
+def publish_summary(frame):
+    rows = frame.take(4)
+    if len(rows) not in (2, 3):
+        raise ValueError("Expected two or three synthetic summary rows.")
+    columns = ["month_start", "classification", "reason_category", "recall_count",
+               "affected_firm_count", "ongoing_recall_count", "latest_report_date"]
+    if frame.columns != columns:
+        raise ValueError(f"Unexpected Gold columns: {frame.columns}")
+    connection = warehouse_connection()
+    try:
+        connection.setAutoCommit(False)
+        connection.createStatement().executeUpdate("DELETE FROM dbo.monthly_recall_summary")
+        insert = connection.prepareStatement(
+            f"INSERT INTO dbo.monthly_recall_summary ({', '.join(columns)}) "
+            f"VALUES ({', '.join('?' for _ in columns)})"
+        )
+        for row in rows:
+            for index, value in enumerate(row, 1):
+                if isinstance(value, int):
+                    insert.setLong(index, value)
+                else:
+                    insert.setString(index, str(value))
+            insert.executeUpdate()
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 (
     summary_df.write.format("delta")
@@ -120,9 +143,7 @@ from com.microsoft.spark.fabric.Constants import Constants
     .save(staging_path)
 )
 
-summary_df.write.mode("overwrite").synapsesql(
-    f"{GOLD_WAREHOUSE}.dbo.{GOLD_TABLE}"
-)
+publish_summary(summary_df)
 
 run_summary(
     as_of_date,
@@ -131,7 +152,7 @@ run_summary(
     rows_staged=summary_df.count(),
     source_table=f"{SILVER_LAKEHOUSE}.dbo.drug_recalls",
     warehouse_table=f"{GOLD_WAREHOUSE}.dbo.{GOLD_TABLE}",
-    warehouse_load="Spark connector for Fabric Data Warehouse, written from this DataFrame",
+    warehouse_load="Transactional JDBC replacement of the synthetic summary",
 )
 
 # METADATA ********************

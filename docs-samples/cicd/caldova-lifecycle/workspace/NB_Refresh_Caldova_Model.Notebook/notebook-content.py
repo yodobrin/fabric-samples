@@ -30,7 +30,7 @@ workspace_id = notebookutils.runtime.context["currentWorkspaceId"]
 # Name of the semantic model to refresh (change this if needed, but avoid IDs)
 SEMANTIC_MODEL_NAME = "Caldova_Recall_Model"
 
-client = fabric.FabricRestClient()
+client = fabric.PowerBIRestClient()
 
 # Look up the semantic model ID in the current workspace by name
 datasets_response = client.get(f"/v1.0/myorg/groups/{workspace_id}/datasets")

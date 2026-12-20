@@ -1,0 +1,2 @@
+# Local notebook check only: Python 3.11 and Java 17.
+pyspark==3.5.7

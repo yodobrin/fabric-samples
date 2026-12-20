@@ -1,173 +1,101 @@
-# Caldova lifecycle sample
+---
+title: Release a change to the Caldova recall report
+date: 2026-12-20
+status: preview
+tags: [fabric, cicd, deployment-pipelines]
+---
 
-This repo is intended as an example or learning tool.
+# Release a change to the Caldova recall report
 
-The Caldova lifecycle sample is a complete Microsoft Fabric solution for learning
-Git integration, Deployment Plans, environment-specific configuration, and
-promotion across development, test, and production workspaces.
+Caldova's operations team can see how many recalls are open. They need to
+know how many have been open **at least 90 days**. Add the measure and report
+card, catch a boundary error, and promote the fix through disposable Fabric
+workspaces. Choose GitHub Actions or Azure Pipelines. The checks, selection,
+Fabric calls and expected business result are the same.
 
-The solution processes pharmaceutical recall data through Bronze, Silver, and
-Gold layers. It then exposes the curated data through a Direct Lake semantic
-model and Power BI report.
+**Preview:** Rehearse locally first. Hosted runners, Terraform apply, Fabric
+connections, actual reports and both stage deployments still need live proof.
+Use only dedicated practice workspaces, never business data. The sample
+replaces tables, even in the practice workspace named Production.
 
-> [!IMPORTANT]
-> This package is being prepared for the Microsoft Fabric application lifecycle
-> tutorial. The clean-workspace deployment flow and deterministic input contract
-> must be validated before the sample is considered release-ready.
+## Try the change without a tenant
 
-## What the sample demonstrates
+Start in the directory containing this README. Use Bash, Git, Python 3.11
+and Java 17. Install dependencies once. No Fabric sign-in is required.
 
-- Portable Fabric item definitions stored in Git.
-- Ordered deployment with a Fabric Deployment Plan.
-- Centralized runtime configuration in a Variable Library.
-- Warehouse schema bootstrap after item creation.
-- Bronze, Silver, and Gold data processing.
-- Target-local semantic model discovery and refresh.
-- Automated environment validation.
-- A report bound to the included semantic model by relative path.
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+java -version
+python -m pip install -r requirements-ci.txt
+python scripts/ci.py
+python examples/rehearse.py
+```
 
-## Included items
+The first check validates the package, logical references and sample tests.
+It runs the actual notebook **transformation cells** in local Spark. The
+second command makes a temporary Git repo, configures a fictional Warehouse,
+applies the change, proves that `> 90` fails, restores `>= 90` and prepares
+the five-item manifest. It leaves your checkout unchanged. Test output from
+simulated promotions is not a Fabric deployment.
 
-| Area | Items |
+## What to expect
+
+The sample uses fictional reports as of December 31, 2024. Silver rejects one
+malformed row and keeps the latest report for each recall. A is exactly 90
+days old. B is 89. C was closed by a later report. D is open but appears
+only in the October window. The window filters **report date**; age uses
+**initiation date**.
+
+| Check | Dev and feature | Test and Production |
+|---|---:|---:|
+| `VL_Caldova` start | Oct 1 | Nov 1 |
+| Bronze reports including reject | 6 | 5 |
+| Silver accepted / rejected | 4 / 1 | 3 / 1 |
+| Gold monthly groups | 3 | 2 |
+| Total Recalls | 4 | 3 |
+| Ongoing Recalls | 3 | 2 |
+| Ongoing 90+ Days (after change) | 2 | 1 |
+
+All windows end before January 1, 2025. A green job alone isn't the result:
+open **Recall Overview** with no filters and compare the cards to this table.
+
+## How the solution fits together
+
+The [inventory](sample-manifest.json) lists 14 portable items in `workspace/`
+and three [presentation templates](templates/presentation/) that become part
+of the workspace after the Dev Warehouse exists.
+
+| Component | Responsibility |
 |---|---|
-| Storage | `Caldova_Bronze`, `Caldova_Silver`, `Caldova_Gold` |
-| Shared runtime | `NB_Common` |
-| Data processing | `NB_Bronze_Ingest`, `NB_Silver_Transform`, `NB_Gold_Publish` |
-| Deployment and validation | `NB_Bootstrap_Warehouse`, `NB_Validate_Environment` |
-| Presentation | `Caldova_Recall_Model`, `Caldova_Drug_Recall_Overview`, `NB_Refresh_Caldova_Model` |
-| Orchestration | `PL_Orchestrate_Recall_Medallion`, `PL_Refresh_Caldova_Insights` |
-| Configuration | `VL_Caldova` |
-| Deployment Plans | `baseline`, `bronze-silver-gold-semantic` |
+| Bronze and Silver Lakehouses | Store reports, distinct recalls and rejects |
+| `Caldova_Gold` Warehouse | Serve the grouped summary to Direct Lake |
+| Seven notebooks | Resolve items, bootstrap, transform, refresh and verify |
+| Two data pipelines | Run the full load or republish Gold and refresh |
+| `VL_Caldova` | Supply the active reporting window and record cap |
+| Two Deployment Plans | Order initial setup and branch-out actions |
+| Semantic model and report | Define measures and display the recall overview |
 
-The package contains 17 Fabric items. The `workspace` folder contains 14
-portable base items. The `templates/presentation` folder contains the semantic
-model, report, and full Deployment Plan, which require target-specific semantic
-model binding before they are copied into `workspace`.
+A Deployment Plan orders work **inside** a workspace. The medallion data
+pipeline loads data and refreshes the model. The Fabric deployment pipeline
+copies definitions **between** workspaces. It doesn't copy their data.
 
-## Prerequisites
+## Run in Fabric
 
-- A Microsoft Fabric capacity.
-- Permission to create a Fabric workspace and connect it to Git.
-- Workspace Admin permission for Git operations.
-- Access to a Git provider supported by Fabric Git integration.
-- The Deployment Plan tenant setting enabled if you want to use the included
-  plans.
+Follow the [practice run guide](RUNBOOK.md) in order. Start with an empty
+private repository containing this directory's **contents at its root**,
+including `.github`, `.gitignore` and all `.platform` files. Keep the MIT
+license with your copy. The workflows won't run from a nested sample folder.
+Do not put configured definitions, state, credentials or receipts back into
+the public sample.
 
-## Prepare the sample
+1. [Create the practice infrastructure](infra/terraform/README.md) and import
+   the baseline into Dev. Seed and verify Test and Production.
+2. [Make the change](examples/README.md) in a feature branch and workspace.
+3. Merge through a checked PR. Review Test before allowing promotion.
 
-1. Copy the contents of this sample to a folder in your own Git repository.
-2. Connect a Fabric development workspace to the repository and the `workspace`
-   directory.
-3. Update the workspace from Git to create the 14 portable base items.
-4. Get the physical item ID and SQL endpoint for the `Caldova_Gold` Warehouse
-   created in the development workspace.
-5. Run the presentation configuration script:
+The code and synthetic fixture are covered by the MIT license in the
+`microsoft/fabric-samples` repository root.
 
-   ```bash
-   python3 scripts/configure-presentation.py \
-     --warehouse-id <Caldova_Gold-item-id> \
-     --warehouse-sql-endpoint <Caldova_Gold-SQL-endpoint>
-   ```
-
-6. Commit the three folders that the script adds to `workspace`.
-7. Update the Fabric workspace from Git again to create the semantic model,
-   report, and full Deployment Plan.
-8. Run the completed Deployment Plan or use the manual orchestration path.
-
-Do not run `PL_Orchestrate_Recall_Medallion` before step 7. Its final activity
-refreshes the semantic model, which does not exist after the base sync.
-
-## Configure target-local bindings
-
-Fabric item definitions must not contain identifiers from the workspace where
-the sample was authored. The base package therefore uses portable logical
-references. Target-bound presentation items remain in a template folder until
-the development workspace and Warehouse exist.
-
-The `DatabaseQuery` expression in
-`templates/presentation/Caldova_Recall_Model.SemanticModel/definition/expressions.tmdl`
-contains these placeholders:
-
-```text
-REPLACE_WITH_TARGET_WAREHOUSE_SQL_ENDPOINT
-REPLACE_WITH_TARGET_WAREHOUSE_ID
-```
-
-`configure-presentation.py` replaces them with the target Warehouse SQL endpoint
-and physical Warehouse item GUID before it copies the presentation items into
-`workspace`.
-
-The report uses a relative-path dataset reference, so it remains bound to
-`Caldova_Recall_Model` after the semantic model is created.
-
-## Run the solution
-
-The manual pipeline sequence is:
-
-1. Create or update the Fabric item definitions.
-2. Run `NB_Bootstrap_Warehouse`.
-3. Run `PL_Orchestrate_Recall_Medallion`.
-4. Run `NB_Validate_Environment`.
-
-`PL_Orchestrate_Recall_Medallion` runs Bronze, Silver, and Gold processing, then
-refreshes the semantic model. `PL_Refresh_Caldova_Insights` can rerun Gold
-publication and model refresh without rerunning Bronze and Silver.
-
-The `bronze-silver-gold-semantic` Deployment Plan provides an alternative
-notebook-level path across Bronze, Silver, Gold, semantic model, and report
-groups. The `baseline` plan contains only the medallion processing and
-validation groups.
-
-## Expected results
-
-The last validated source workspace produced:
-
-| Layer | Expected result |
-|---|---:|
-| Bronze | 658 rows |
-| Silver accepted | 657 rows |
-| Silver rejected | 1 row |
-| Gold summary | 98 rows |
-
-`NB_Validate_Environment` reported 18 passes, 0 mismatches, and 0 errors in that
-workspace.
-
-> [!NOTE]
-> The Bronze notebook currently reads the public openFDA API. A live response can
-> change, and the frozen OneLake fallback is not yet included in this package.
-> These row counts are validation evidence, not yet a reproducible public sample
-> contract.
-
-## Validate the package
-
-Validate the reusable public template before running the configuration script:
-
-```bash
-python3 scripts/validate-package.py
-```
-
-After configuring the presentation items in a private or access-controlled
-target repository, validate the generated workspace before committing:
-
-```bash
-python3 scripts/validate-package.py --configured
-```
-
-The validator checks the base and template inventories, JSON syntax, known
-private identifiers, and portable binding conventions.
-
-## Data and security
-
-- Do not add source-authoring workspace IDs, item IDs, tenant IDs, connection
-  IDs, credentials, or access tokens to the reusable public template.
-- The configured semantic model contains the target development Warehouse ID
-  and endpoint. Commit that generated definition only to the private or
-  access-controlled repository used for the tutorial.
-- The sample does not contain customer data.
-- The release package will include a deterministic public-safe input contract
-  before final publication.
-
-## License
-
-This sample is covered by the license in the root of the
-`microsoft/fabric-samples` repository.
+---
+> 🤖 *Co-edited with AI (GitHub Copilot CLI)*

@@ -1,0 +1,225 @@
+"""Exercise both transitions with simulated API responses, never credentials."""
+
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import release as r
+
+
+class IdentityTests(unittest.TestCase):
+    @patch.dict("os.environ", {
+        "GITHUB_ACTIONS": "true", "AZURE_TENANT_ID": "tenant", "AZURE_CLIENT_ID": "client",
+        "ACTIONS_ID_TOKEN_REQUEST_URL": "https://example.invalid/oidc",
+        "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "test-only",
+    }, clear=True)
+    @patch("azure.identity.ClientAssertionCredential")
+    @patch("requests.get")
+    def test_github_can_renew_assertions(self, get, credential):
+        get.return_value.status_code = 200
+        get.return_value.json.side_effect = [{"value": "first"}, {"value": "second"}]
+        r.runner_credential()
+        assertion = credential.call_args.args[2]
+        self.assertEqual((assertion(), assertion()), ("first", "second"))
+        self.assertEqual(get.call_args.kwargs["params"]["audience"], "api://AzureADTokenExchange")
+
+    @patch.dict("os.environ", {
+        "TF_BUILD": "True", "AZURESUBSCRIPTION_TENANT_ID": "tenant",
+        "AZURESUBSCRIPTION_CLIENT_ID": "client", "SYSTEM_ACCESSTOKEN": "test-only",
+        "AZURESUBSCRIPTION_SERVICE_CONNECTION_ID": "connection",
+    }, clear=True)
+    @patch("azure.identity.AzurePipelinesCredential")
+    def test_azure_uses_the_approved_service_connection(self, credential):
+        r.runner_credential()
+        self.assertEqual(credential.call_args.kwargs["service_connection_id"], "connection")
+
+
+class Practice:
+    def __init__(self):
+        self.stages = [
+            dict(id=name, workspaceId=name, order=i, displayName=name)
+            for i, name in enumerate(("Dev", "Test", "Production"))
+        ]
+        self.items = {}
+        for stage in self.stages:
+            name = stage["id"]
+            self.items[name] = {}
+            for key in r.REQUIRED | {"Other.Notebook"}:
+                display, kind = key.rsplit(".", 1)
+                self.items[name][key] = dict(
+                    itemId=f"{name}-{display}", itemDisplayName=display,
+                    itemType=kind, lastDeploymentTime="baseline",
+                )
+        for src, dst in [("Dev", "Test"), ("Test", "Production")]:
+            for key, item in self.items[src].items():
+                other = self.items[dst][key]
+                item["targetItemId"] = other["itemId"]
+                other["sourceItemId"] = item["itemId"]
+        self.deployments = []
+        self.jobs = []
+        self.head = "baseline"
+        self.remote = "reviewed"
+        self.local_edit = False
+        self.wrong_binding = False
+        self.aged = 1
+
+    def pages(self, path):
+        if path == "pipeline/stages":
+            return reversed(self.stages)
+        return [row.copy() for row in self.items[path.split("/")[2]].values()]
+
+    def call(self, path, body=None, **kwargs):
+        if path.endswith("/git/status"):
+            return dict(remoteCommitHash=self.remote, workspaceHead=self.head,
+                        changes=[{"workspaceChange": "Modified"}] if self.local_edit else [])
+        if path.endswith("/git/updateFromGit"):
+            self.head = body["remoteCommitHash"]
+            return {}
+        if path == "pipeline/deploy":
+            self.deployments.append(body)
+            for row in self.items[body["targetStageId"]].values():
+                if any(i["sourceItemId"] == row["sourceItemId"] for i in body["items"]):
+                    row["lastDeploymentTime"] = "released"
+            return {"status": "Succeeded"}
+        if "/warehouses/" in path:
+            return {"properties": {"connectionString": "example.datawarehouse.fabric.microsoft.com"}}
+        raise AssertionError(path)
+
+    def request(self, path, body=None, *, power_bi):
+        stage = path.split("/")[1]
+        if "/reports/" in path:
+            data = {"datasetId": self.items[stage][r.MODEL]["itemId"]}
+        elif path.endswith("/datasources"):
+            warehouse = self.items["Dev" if self.wrong_binding else stage][r.WAREHOUSE]
+            data = {"value": [{"connectionDetails": {
+                "server": "example.datawarehouse.fabric.microsoft.com", "database": warehouse["itemId"],
+            }}]}
+        elif path.endswith("/executeQueries"):
+            row = {"[Open]": 3 if stage == "Dev" else 2}
+            if "[Ongoing 90+ Days]" in body["queries"][0]["query"]:
+                row["[Aged]"] = self.aged
+            data = {"results": [{"tables": [{"rows": [row]}]}]}
+        else:
+            raise AssertionError(path)
+        return Mock(json=lambda: data)
+
+    def job(self, workspace, item, kind):
+        self.jobs.append((workspace, kind))
+        return item
+
+
+class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        self.api = Practice()
+        self.manifest = {"commit": "reviewed", "items": sorted(r.SELECTION)}
+
+    def promote(self, receipt=None):
+        return r.promote(self.api, "pipeline", ["Dev", "Test", "Production"],
+                         self.manifest, receipt is not None, receipt)
+
+    def test_baseline_check_does_not_deploy_or_sync(self):
+        self.api.remote = "baseline"
+        r.baseline_check(self.api, "pipeline", ["Dev", "Test", "Production"], "baseline")
+        self.api.remote = "newer"
+        with self.assertRaisesRegex(ValueError, "clean baseline"):
+            r.baseline_check(self.api, "pipeline", ["Dev", "Test", "Production"], "baseline")
+        self.assertEqual(self.api.head, "baseline")
+        self.assertEqual(self.api.deployments, [])
+        self.assertEqual(self.api.jobs, [])
+
+    def test_stale_target_evidence_does_not_start_jobs(self):
+        self.api.items["Test"][r.MODEL]["lastDeploymentTime"] = "released"
+        with self.assertRaisesRegex(ValueError, "fresh deployment"):
+            self.promote()
+        self.assertEqual(self.api.jobs, [])
+
+    def test_newer_main_does_not_replace_tested_items(self):
+        receipt = self.promote()
+        self.api.remote = "newer"
+        self.promote(receipt)
+        self.assertEqual(len(self.api.deployments), 2)
+        for stage, request in zip(("Dev", "Test"), self.api.deployments):
+            self.assertEqual({i["sourceItemId"] for i in request["items"]}, {
+                f"{stage}-{name}" for name in ("Caldova_Gold", "NB_Gold_Publish",
+                                              "NB_Bootstrap_Warehouse", "Caldova_Recall_Model",
+                                              "Caldova_Drug_Recall_Overview")
+            })
+        self.assertEqual(self.api.jobs, [(s, kind) for s in ("Test", "Production")
+                                         for kind in ("RunNotebook", "Pipeline", "RunNotebook")])
+
+    def test_redeployment_invalidates_approval(self):
+        receipt = self.promote()
+        self.api.items["Test"][r.REPORT]["lastDeploymentTime"] = "replaced"
+        with self.assertRaisesRegex(ValueError, "Test has changed"):
+            self.promote(receipt)
+        self.assertEqual(len(self.api.deployments), 1)
+
+    def test_ambiguous_or_incomplete_scope_stops_before_deployment(self):
+        for case in ("empty", "missing", "duplicate", "unpaired", "edited", "advanced"):
+            with self.subTest(case=case):
+                api = Practice()
+                manifest = self.manifest.copy()
+                if case == "empty":
+                    manifest["items"] = []
+                elif case == "missing":
+                    del api.items["Test"][r.FLOW]
+                elif case == "duplicate":
+                    api.items["Dev"]["other"] = api.items["Dev"][r.MODEL]
+                elif case == "unpaired":
+                    del api.items["Test"][r.MODEL]["sourceItemId"]
+                elif case == "edited":
+                    api.local_edit = True
+                else:
+                    api.remote = "later"
+                with self.assertRaises(ValueError):
+                    r.promote(api, "pipeline", ["Dev", "Test", "Production"], manifest, False, None)
+                self.assertEqual(api.deployments, [])
+
+    def test_wrong_warehouse_prevents_processing(self):
+        self.api.wrong_binding = True
+        with self.assertRaisesRegex(ValueError, "Warehouse ID"):
+            self.promote()
+        self.assertEqual(self.api.jobs, [])
+
+    def test_wrong_card_does_not_produce_receipt(self):
+        self.api.aged = 0
+        with self.assertRaisesRegex(ValueError, "Expected model results"):
+            self.promote()
+
+    def test_accepted_is_not_success(self):
+        api = r.Client.__new__(r.Client)
+        api.wait = Mock()
+        accepted = Mock(status_code=202, headers={"x-ms-operation-id": str(uuid4())})
+        api.request = Mock(side_effect=[accepted, Mock(json=lambda: {"status": "Running"}),
+                                        Mock(json=lambda: {"status": "Failed"})])
+        with self.assertRaisesRegex(ValueError, "Failed"):
+            api.call("pipeline/deploy", {"items": [{"sourceItemId": "reviewed"}]})
+        self.assertEqual(api.wait.call_count, 2)
+
+    def test_job_polling_uses_instance_not_job_type(self):
+        api = r.Client.__new__(r.Client)
+        api.wait = Mock()
+        job = str(uuid4())
+        path = "workspaces/test/items/bootstrap/jobs/"
+        api.request = Mock(side_effect=[
+            Mock(headers={"Location": r.FABRIC + path + "instances/" + job}),
+            Mock(json=lambda: {"status": "InProgress"}),
+            Mock(json=lambda: {"status": "Completed"}),
+        ])
+        self.assertEqual(api.job("test", "bootstrap", "RunNotebook"), job)
+        self.assertEqual([c.args[0] for c in api.request.call_args_list],
+                         [path + "RunNotebook/instances"] + [path + "instances/" + job] * 2)
+
+    def test_paginated_stage_items(self):
+        api = r.Client.__new__(r.Client)
+        path = "deploymentPipelines/example/stages/test/items"
+        next_page = path + "?continuationToken=second"
+        api.call = Mock(side_effect=[
+            {"value": [1], "continuationToken": "second", "continuationUri": r.FABRIC + next_page},
+            {"value": [2]},
+        ])
+        self.assertEqual(list(api.pages(path)), [1, 2])
+        api.call.assert_called_with(next_page)

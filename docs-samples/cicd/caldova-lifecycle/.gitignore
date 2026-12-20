@@ -1,2 +1,11 @@
 __pycache__/
 *.pyc
+.venv/
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfplan
+release.json
+test-receipt.json
+fabric_cicd*.log
+spark-warehouse/

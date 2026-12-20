@@ -17,11 +17,17 @@
 
 # CELL ********************
 
-import re
+%run NB_Common
 
-import requests
+# METADATA ********************
 
-WAREHOUSE_NAME = "Caldova_Gold"
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
 STATEMENTS = [
     (
         "monthly_recall_summary",
@@ -39,56 +45,7 @@ CREATE TABLE [dbo].[monthly_recall_summary] (
     ),
 ]
 
-workspace_id = notebookutils.runtime.context["currentWorkspaceId"]
-api_host = spark.conf.get("spark.trident.pbiHost", "api.fabric.microsoft.com")
-fabric_token = notebookutils.credentials.getToken(
-    "https://api.fabric.microsoft.com")
-headers = {"Authorization": f"Bearer {fabric_token}"}
-
-items = requests.get(
-    f"https://{api_host}/v1/workspaces/{workspace_id}/items",
-    headers=headers,
-    timeout=60,
-).json()["value"]
-warehouse = next(
-    item
-    for item in items
-    if item["displayName"] == WAREHOUSE_NAME and item["type"] == "Warehouse"
-)
-properties = requests.get(
-    f"https://{api_host}/v1/workspaces/{workspace_id}/warehouses/{warehouse['id']}",
-    headers=headers,
-    timeout=60,
-).json()["properties"]
-server = (
-    properties["connectionString"]
-    .removeprefix("tcp:")
-    .split(",")[0]
-    .split(":")[0]
-)
-
-# Ring endpoints present a certificate for the ring-specific datamart host.
-ring = re.search(
-    r"\.([a-z0-9]+)-datawarehouse\.fabric\.microsoft\.com$",
-    server,
-)
-certificate_host = (
-    f"{ring.group(1)}.{ring.group(1)}-datamart.pbidedicated.windows.net"
-    if ring
-    else "*.datawarehouse.fabric.microsoft.com"
-)
-
-sql_token = notebookutils.credentials.getToken(
-    "https://database.windows.net/")
-driver_manager = spark._sc._gateway.jvm.java.sql.DriverManager
-java_properties = spark._sc._gateway.jvm.java.util.Properties()
-java_properties.setProperty("accessToken", sql_token)
-connection = driver_manager.getConnection(
-    f"jdbc:sqlserver://{server}:1433;database={WAREHOUSE_NAME};encrypt=true;"
-    f"trustServerCertificate=false;hostNameInCertificate={certificate_host};"
-    "loginTimeout=30;",
-    java_properties,
-)
+connection = warehouse_connection()
 statement = connection.createStatement()
 try:
     for table_name, ddl in STATEMENTS:

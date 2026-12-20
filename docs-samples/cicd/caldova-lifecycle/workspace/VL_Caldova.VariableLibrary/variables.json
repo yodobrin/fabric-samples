@@ -3,19 +3,19 @@
   "variables": [
     {
       "name": "ingest_window_start",
-      "note": "Inclusive start of the reporting window the medallion loads. Shared: identical in dev, test and prod, so it lives here as the default and appears in no value set override.",
+      "note": "Inclusive report date. Dev inherits the default. Test and prod start on November 1.",
       "type": "String",
-      "value": "2024-01-01"
+      "value": "2024-10-01"
     },
     {
       "name": "ingest_window_end",
-      "note": "Exclusive end of the reporting window the medallion loads. Shared: identical in dev, test and prod, so it lives here as the default and appears in no value set override.",
+      "note": "Exclusive end of the reporting window for all value sets.",
       "type": "String",
       "value": "2025-01-01"
     },
     {
       "name": "max_records",
-      "note": "Upper bound on records pulled from openFDA. Keeps a stage run fast and reproducible. Shared: identical in dev, test and prod, so it lives here as the default and appears in no value set override.",
+      "note": "Maximum number of synthetic reports to ingest before adding the seeded reject.",
       "type": "Integer",
       "value": 1000
     }

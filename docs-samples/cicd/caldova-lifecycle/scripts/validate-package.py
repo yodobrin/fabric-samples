@@ -126,8 +126,8 @@ def main() -> int:
     for path in SAMPLE_ROOT.rglob("*"):
         if (
             not path.is_file()
-            or ".git" in path.parts
-            or "__pycache__" in path.parts
+            or {".git", "__pycache__", ".terraform", ".venv"} & set(path.parts)
+            or path.suffix in {".tfstate", ".tfplan", ".tfvars"}
             or path.suffix == ".pyc"
         ):
             continue
