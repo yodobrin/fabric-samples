@@ -3,20 +3,20 @@
     "description": "Reframes the Caldova Direct Lake semantic model after Gold publication or presentation-layer deployment.",
     "activities": [
       {
-        "name": "Refresh Caldova semantic model",
         "type": "TridentNotebook",
-        "dependsOn": [],
+        "typeProperties": {
+          "notebookId": "87462d1a-f9e3-4faf-ada9-ec205d18caaf",
+          "workspaceId": "00000000-0000-0000-0000-000000000000"
+        },
         "policy": {
           "timeout": "0.00:20:00",
           "retry": 1,
           "retryIntervalInSeconds": 30,
-          "secureOutput": false,
-          "secureInput": false
+          "secureInput": false,
+          "secureOutput": false
         },
-        "typeProperties": {
-          "notebookId": "87462d1a-f9e3-4faf-ada9-ec205d18caaf",
-          "workspaceId": "00000000-0000-0000-0000-000000000000"
-        }
+        "name": "Refresh Caldova semantic model",
+        "dependsOn": []
       }
     ]
   }
