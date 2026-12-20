@@ -18,26 +18,15 @@ connections, actual reports and both stage deployments still need live proof.
 Use only dedicated practice workspaces, never business data. The sample
 replaces tables, even in the practice workspace named Production.
 
-## Try the change without a tenant
+## Start here
 
-Start in the directory containing this README. Use Bash, Git, Python 3.11
-and Java 17. Install dependencies once. No Fabric sign-in is required.
-
-```bash
-python3.11 -m venv .venv
-source .venv/bin/activate
-java -version
-python -m pip install -r requirements-ci.txt
-python scripts/ci.py
-python examples/rehearse.py
-```
-
-The first check validates the package, logical references and sample tests.
-It runs the actual notebook **transformation cells** in local Spark. The
-second command makes a temporary Git repo, configures a fictional Warehouse,
-applies the change, proves that `> 90` fails, restores `>= 90` and prepares
-the five-item manifest. It leaves your checkout unchanged. Test output from
-simulated promotions is not a Fabric deployment.
+- **First time?** [Set up your machine](SETUP.md) and rehearse the change
+  without a tenant. Choose [Bash](SETUP.md#bash-on-macos-or-linux) or
+  [PowerShell on Windows](SETUP.md#powershell-on-windows-preview).
+- **Ready for Fabric?** [Build the practice environment](SETUP.md#fabric-setup)
+  once. Verify the original report in Dev, Test and Production.
+- **Baseline verified?** [Run the change](RUNBOOK.md). Branch out with a
+  Deployment Plan, fix the calculation, review the PR and promote the change.
 
 ## What to expect
 
@@ -79,20 +68,6 @@ of the workspace after the Dev Warehouse exists.
 A Deployment Plan orders work **inside** a workspace. The medallion data
 pipeline loads data and refreshes the model. The Fabric deployment pipeline
 copies definitions **between** workspaces. It doesn't copy their data.
-
-## Run in Fabric
-
-Follow the [practice run guide](RUNBOOK.md) in order. Start with an empty
-private repository containing this directory's **contents at its root**,
-including `.github`, `.gitignore` and all `.platform` files. Keep the MIT
-license with your copy. The workflows won't run from a nested sample folder.
-Do not put configured definitions, state, credentials or receipts back into
-the public sample.
-
-1. [Create the practice infrastructure](infra/terraform/README.md) and import
-   the baseline into Dev. Seed and verify Test and Production.
-2. [Make the change](examples/README.md) in a feature branch and workspace.
-3. Merge through a checked PR. Review Test before allowing promotion.
 
 The code and synthetic fixture are covered by the MIT license in the
 `microsoft/fabric-samples` repository root.

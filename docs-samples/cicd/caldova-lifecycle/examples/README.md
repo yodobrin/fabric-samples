@@ -1,10 +1,11 @@
 # Add an Ongoing 90+ Days card
 
 Start from the committed, configured baseline in your private repository.
-Run `scripts/configure-presentation.py` as described in the [sample setup](../README.md)
-**before** branching. Use the sample root and the local Spark check environment.
+Complete [setup](../SETUP.md) and [branch out in Fabric](../RUNBOOK.md)
+**before** running these commands. Use Bash or PowerShell at the sample
+root with the virtual environment active.
 
-```bash
+```text
 git fetch origin
 git switch --track origin/feature/aged-recalls
 python examples/apply-change.py

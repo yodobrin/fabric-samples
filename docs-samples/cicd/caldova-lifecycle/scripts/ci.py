@@ -69,7 +69,7 @@ def changed(base, *, release=False):
             f"workspace/{GOLD}/notebook-content.py",
             f"workspace/{REPORT}/report.json",
             f"workspace/{WAREHOUSE}/dbo/Tables/monthly_recall_summary.sql",
-            f"workspace/{TABLE}",
+            f"workspace/{TABLE.as_posix()}",
         }
         if set(paths) != expected:
             raise ValueError(f"Review missing or extra files: {sorted(expected ^ set(paths))}")

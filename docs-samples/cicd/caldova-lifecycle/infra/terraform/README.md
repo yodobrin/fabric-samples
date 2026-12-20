@@ -37,8 +37,10 @@ terraform validate
 provider's [Azure CLI user authentication][auth] for the correct tenant.
 You need a Fabric license, permission to create workspaces and deployment
 pipelines, and permission to list and assign the active Fabric capacity.
-Use a provisioned capacity, not a trial. Fabric grants the creator Admin
-access to the workspaces and pipeline.
+Prefer a provisioned capacity. Fabric supports [trial assignment][trial],
+but confirm eligibility, quota and expiry before relying on a trial.
+This Terraform setup hasn't been proven on a trial. Fabric grants the
+creator Admin access to the workspaces and pipeline.
 
 **Runner:** Supply a separate Microsoft Entra service principal in the same
 tenant. Use its enterprise application **object ID**, not the application
@@ -68,7 +70,8 @@ and both identities' access in Fabric.
    **Azure DevOps** (Azure Repos) or **GitHub**, authorize in Fabric, and
    select the repository, branch `main`, and folder `/workspace`.
 3. Select **Connect and sync**. Import from Git into Dev, not the reverse.
-   Verify the base items, then [configure presentation](../../RUNBOOK.md).
+   Verify the base items, then return to
+   [Build Dev](../../SETUP.md#2-build-dev-as-the-original-team-would).
    Leave **Test** and **Production** disconnected from Git.
 
 For cleanup, disconnect Git in Dev first. Review `terraform plan -destroy`
@@ -77,6 +80,7 @@ including items added outside Terraform. The existing capacity and repository
 are not managed here.
 
 [auth]: https://registry.terraform.io/providers/microsoft/fabric/1.16.0/docs/guides/auth_app_reg_user
+[trial]: https://learn.microsoft.com/rest/api/fabric/core/workspaces/assign-to-capacity
 
 ---
 > 🤖 *Co-edited with AI (GitHub Copilot CLI)*
