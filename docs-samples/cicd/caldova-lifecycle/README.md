@@ -1,11 +1,11 @@
 ---
-title: Release a change to the Caldova recall report
+title: "Microsoft Fabric CI/CD: From feature branch to production"
 date: 2026-12-20
 status: preview
 tags: [fabric, cicd, deployment-pipelines]
 ---
 
-# Release a change to the Caldova recall report
+# Microsoft Fabric CI/CD: From feature branch to production
 
 Caldova's operations team can see how many recalls are open. They need to
 know how many have been open **at least 90 days**. Add the measure and report
@@ -27,6 +27,8 @@ replaces tables, even in the practice workspace named Production.
   once. Verify the original report in Dev, Test and Production.
 - **Baseline verified?** [Run the change](RUNBOOK.md). Branch out with a
   Deployment Plan, fix the calculation, review the PR and promote the change.
+- **Testing on Windows?** Use the [Copilot handoff](windows-validation.md)
+  to test a fresh clone and record what worked or blocked the exercise.
 
 ## What to expect
 
