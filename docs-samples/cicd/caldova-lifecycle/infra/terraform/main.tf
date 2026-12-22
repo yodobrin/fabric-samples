@@ -1,6 +1,10 @@
 terraform {
   required_version = ">= 1.8, < 2.0"
   required_providers {
+    azuread = {
+      source  = "hashicorp/azuread"
+      version = "= 3.10.0"
+    }
     fabric = {
       source  = "microsoft/fabric"
       version = "= 1.16.0"
@@ -8,8 +12,25 @@ terraform {
   }
 }
 
+provider "azuread" {
+  tenant_id = var.tenant_id
+  use_cli   = true
+}
+
 provider "fabric" {
-  use_cli = true
+  tenant_id = var.tenant_id
+  use_cli   = true
+}
+
+variable "tenant_id" {
+  description = "Microsoft Entra tenant GUID for the practice capacity and release identity."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", var.tenant_id))
+    error_message = "Use the practice directory (tenant) GUID."
+  }
 }
 
 variable "capacity_id" {
@@ -24,12 +45,14 @@ variable "capacity_id" {
 }
 
 variable "runner_object_id" {
-  description = "Microsoft Entra object ID of the runner's enterprise application, not its client ID."
+  description = "Optional enterprise application object ID, not the application client ID."
   type        = string
-  nullable    = false
+  default     = null
 
   validation {
-    condition     = can(regex("(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", var.runner_object_id))
+    condition = var.runner_object_id == null || can(regex(
+      "(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", var.runner_object_id
+    ))
     error_message = "Use the runner enterprise application's object GUID."
   }
 }
@@ -42,25 +65,62 @@ variable "name_prefix" {
 }
 
 locals {
-  stages = ["Dev", "Test", "Production"]
+  stages        = ["Dev", "Test", "Production"]
+  create_runner = var.runner_object_id == null
   runner = {
-    id   = var.runner_object_id
+    id   = local.create_runner ? azuread_service_principal.runner[0].object_id : var.runner_object_id
     type = "ServicePrincipal"
   }
+}
+
+data "azuread_client_config" "operator" {
+  count = local.create_runner ? 1 : 0
+}
+
+data "fabric_capacity" "practice" {
+  id = var.capacity_id
+
+  lifecycle {
+    postcondition {
+      condition     = self.state == "Active"
+      error_message = "Select an active Fabric capacity in the practice tenant."
+    }
+  }
+}
+
+resource "azuread_application" "runner" {
+  count            = local.create_runner ? 1 : 0
+  display_name     = "${var.name_prefix} Release"
+  sign_in_audience = "AzureADMyOrg"
+  owners           = [data.azuread_client_config.operator[0].object_id]
+
+  lifecycle {
+    precondition {
+      condition     = lower(data.azuread_client_config.operator[0].tenant_id) == lower(var.tenant_id)
+      error_message = "Sign in to the practice tenant before creating the release application."
+    }
+  }
+}
+
+resource "azuread_service_principal" "runner" {
+  count     = local.create_runner ? 1 : 0
+  client_id = azuread_application.runner[0].client_id
+  owners    = [data.azuread_client_config.operator[0].object_id]
 }
 
 # The operator runs Terraform and receives Admin on creation.
 resource "fabric_workspace" "practice" {
   for_each     = toset(local.stages)
   display_name = "${var.name_prefix} ${each.key}"
-  capacity_id  = var.capacity_id
+  capacity_id  = data.fabric_capacity.practice.id
 }
 
 resource "fabric_workspace_role_assignment" "runner" {
   for_each     = fabric_workspace.practice
   workspace_id = each.value.id
   principal    = local.runner
-  role         = "Contributor"
+  # Updating an existing semantic model requires Member in the target workspace.
+  role = each.key == "Dev" ? "Contributor" : "Member"
 }
 
 resource "fabric_deployment_pipeline" "practice" {
@@ -79,6 +139,21 @@ resource "fabric_deployment_pipeline_role_assignment" "runner" {
   deployment_pipeline_id = fabric_deployment_pipeline.practice.id
   principal              = local.runner
   role                   = "Admin"
+}
+
+output "runner_client_id" {
+  description = "Client ID for federation with the Terraform-created application."
+  value       = one(azuread_application.runner[*].client_id)
+}
+
+output "runner_tenant_id" {
+  description = "Directory ID for the release service connection or workflow."
+  value       = var.tenant_id
+}
+
+output "runner_object_id" {
+  description = "Enterprise application object ID used for the Fabric role assignments."
+  value       = local.runner.id
 }
 
 output "workspace_ids" {

@@ -31,6 +31,38 @@ with independent PR review and require the validation job described under
 [GitHub Actions](#github-actions) or [Azure Pipelines](#azure-pipelines).
 Review workflow and script edits as code.
 
+### Check Azure DevOps access before setup
+
+If you use Azure Repos, being able to clone the repository doesn't mean
+you can configure the release. Ask the project or resource owner to do
+any setup you can't perform. You don't need project-wide admin access
+to work on the report change.
+
+| Task | Access to check |
+|---|---|
+| Create a private repo, if needed | **Create repository** |
+| Protect `dev` and require build validation | **Edit policies** on the repo |
+| Create the YAML pipeline | **Create build pipeline** |
+| Set pipeline variables | **Edit build pipeline** |
+| Run the manual baseline | **Queue builds** and an available agent |
+| Create an environment or service connection | **Creator** for that resource type |
+| Restrict access and configure checks | Ask each resource administrator |
+
+See [repository policies][policies], [pipeline permissions][permissions]
+and [approvals and checks][checks]. The service connection and environment
+are separate resources even though both use the name `caldova-practice`.
+The YAML doesn't create the connection or configure these checks.
+Arrange for the app owner to add the federated credential and an Azure
+role administrator to grant access to the practice scope. Neither
+permission comes with Azure DevOps project administration.
+
+With setup complete, a developer needs repository read access, permission
+to create and push a branch, contribute to pull requests and view builds.
+The pipeline owner can enable the release after review. Keep the Dev
+operator and independent production reviewer separate.
+
+### Prepare your tools
+
 Work from your private checkout on `dev`. Use Git 2.30 or later, Python
 3.11, Terraform 1.8 or later (below 2.0) and Azure CLI. If `python`
 doesn't start Python 3.11, use `python3.11` in Bash or `py -3.11` in
@@ -39,9 +71,11 @@ PowerShell 7.2 or later. The hosted jobs install the test dependencies.
 ### Provision the workspaces
 
 Follow [Terraform setup](infra/terraform/README.md), starting with local
-validation. Return to the sample root afterward. The human operator creates
-the three workspaces and deployment pipeline on an existing Fabric capacity.
-Check the names, assignments, runner grants and Terraform outputs. Connect
+validation. Review the plan for three workspaces on your existing capacity,
+a deployment pipeline and a dedicated release identity. By default,
+Terraform creates the app registration and service principal for you.
+After approved provisioning, check the assignments and save the Terraform
+outputs privately. Return to the sample root. Connect
 **only Dev** to `dev`, folder `/workspace`. Enable Git integration and
 Deployment Plans for the practice group. The exercise needs public cloud
 endpoints and a separate workspace for branch-out.
@@ -127,9 +161,15 @@ Complete Dev to Test before repeating from Test to practice Production.
 
 ## 4. Set up the runner and check the baseline
 
-Use a dedicated Entra application and federated credentials. Scope the
-service principal to the practice resources. Enable Fabric public API,
-deployment pipeline and Power BI [Execute Queries][query] access for it.
+Use the release app from Terraform, not the operator's account. Configure
+federation for **only the provider you chose** below. Don't create a client
+secret. If you supplied an existing service principal, use its matching
+application (client) ID instead of the `runner_client_id` output.
+
+Terraform assigns Fabric roles, but doesn't change tenant settings. Have
+the administrator allow the service principal to use Fabric public APIs,
+deployment pipelines and Power BI [Execute Queries][query]. Use
+`runner_object_id` to identify the enterprise application, not for sign-in.
 Verify execution rights, model Read and Build, connection access, OneLake
 and Warehouse access. The runner must be able to deploy the selected item
 types. Check the identity used by notebook activities, not just the caller.
@@ -164,17 +204,29 @@ the same environment, so it also needs operator approval.
 Require an independent reviewer on `caldova-production` and prevent
 self-review. Don't include the Dev operator among production reviewers.
 Use a GitHub plan that supports these protections in private repositories.
-Configure [OIDC][oidc] for each environment subject and set `AZURE_CLIENT_ID`
-and `AZURE_TENANT_ID`. Azure Identity requests fresh GitHub assertions
+Have the app owner configure [OIDC][oidc] for each environment subject.
+Set `AZURE_CLIENT_ID` to `runner_client_id` and `AZURE_TENANT_ID` to
+`runner_tenant_id`. Azure Identity requests fresh GitHub assertions
 when needed. The [release workflow](.github/workflows/release.yml)
 uses one concurrency group across Test and the Production approval.
 
 ### Azure Pipelines
 
 Create a pipeline from [azure-pipelines.yml](azure-pipelines.yml). Use it
-as required build validation on the Azure Repos `dev` branch. Create an
-Azure Resource Manager workload identity service connection named
-`caldova-practice` with the runner application and an authorized subscription.
+as required build validation on the Azure Repos `dev` branch. Follow the
+[manual workload identity setup][ado-federation] for an Azure Resource
+Manager service connection named `caldova-practice`. Use an authorized
+subscription, `runner_tenant_id` and `runner_client_id`. Don't let Azure
+DevOps register another app. Have the app owner add a federated credential
+to the release app using the draft connection's issuer and subject.
+
+The Azure CLI task selects the subscription before it calls Fabric.
+Have an Azure role administrator give the service principal read access
+at the narrowest approved scope, such as **Reader** on a dedicated practice
+resource group in that subscription. Terraform doesn't grant Azure roles.
+Verify and save the connection. If verification fails, check the scope
+with the administrator rather than granting subscription-wide write access.
+
 Restrict it to this pipeline and enforce a protected `refs/heads/dev`
 branch control check on the connection itself. PR builds must not use it.
 The Azure CLI task supplies the connection IDs; `AzurePipelinesCredential`
@@ -208,6 +260,10 @@ passed and releases are still disabled. [Run the change](RUNBOOK.md).
 [status]: https://learn.microsoft.com/rest/api/fabric/core/git/get-status
 [query]: https://learn.microsoft.com/rest/api/power-bi/datasets/execute-queries-in-group
 [oidc]: https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect
+[ado-federation]: https://learn.microsoft.com/azure/devops/pipelines/release/configure-workload-identity?view=azure-devops
+[policies]: https://learn.microsoft.com/azure/devops/repos/git/branch-policies?view=azure-devops
+[permissions]: https://learn.microsoft.com/azure/devops/pipelines/policies/permissions?view=azure-devops
+[checks]: https://learn.microsoft.com/azure/devops/pipelines/process/approvals?view=azure-devops
 
 ---
 > 🤖 *Co-edited with AI (GitHub Copilot CLI)*

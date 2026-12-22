@@ -31,8 +31,9 @@ still need validation.
 3. Open a PR from `feature/aged-recalls` to `dev`. Verify that the hosted
    checks list the five expected items and show `aged=2` for `Default/dev`
    and `aged=1` for `test/prod`. Confirm the Dev connection hasn't changed.
-   After the checks pass and a reviewer approves, set `CALDOVA_ENABLED`
-   to `true` and merge. Keep `CALDOVA_BASE` pinned to the baseline.
+   After the checks pass and a reviewer approves, have the workflow or
+   pipeline owner set `CALDOVA_ENABLED` to `true` before the authorized
+   merger completes the PR. Keep `CALDOVA_BASE` pinned to the baseline.
 
 ## 2. Decide whether to promote
 
