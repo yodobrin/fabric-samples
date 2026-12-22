@@ -63,12 +63,46 @@ of the workspace after the Dev Warehouse exists.
 | Seven notebooks | Resolve items, bootstrap, transform, refresh and verify |
 | Two data pipelines | Run the full load or republish Gold and refresh |
 | `VL_Caldova` | Supply the active reporting window and record cap |
-| Two Deployment Plans | Order initial setup and branch-out actions |
+| Two deployment plans | Illustrate dependencies and prepare the feature workspace |
 | Semantic model and report | Define measures and display the recall overview |
 
 A Deployment Plan orders work **inside** a workspace. The medallion data
 pipeline loads data and refreshes the model. The Fabric deployment pipeline
 copies definitions **between** workspaces. It doesn't copy their data.
+
+## How the sample plans work
+
+Both plans come with the sample. You don't need to create them or look
+up IDs in Fabric. The initial Git sync brings in [baseline][base-plan]
+without running it. It shows how Bronze, Silver and Gold depend on each
+other. The [setup script](scripts/configure-presentation.py) copies the
+[full plan][full-plan] alongside the model and report. It changes the
+model's Warehouse connection, not the plan's logical IDs.
+
+To see how you'd [build a plan on the Fabric canvas][author], open
+`bronze-silver-gold-semantic` in Dev. Find the `Caldova_Bronze` group,
+its `NB_Bronze_Ingest` post-deploy action and the dependency that makes
+Silver wait for Bronze. Saving a plan in Fabric assigns logical IDs to
+referenced items that don't have them yet. Committing records the links
+in Git.
+
+Compare the first group in `plan.yml` with the item files:
+
+- `logicalId` matches `config.logicalId` in the [lakehouse metadata][bronze].
+- `postActions[0].job.logicalId` matches `config.logicalId` in the
+  [notebook metadata][ingest].
+- Silver's `dependsOn` names the Bronze group. It specifies order, not
+  another item ID.
+
+The full plan adds the semantic model after Gold and the report after the
+model. That's why you select it for branch-out. Keep the supplied IDs
+intact. An item ID from a workspace URL isn't a Git logical ID.
+
+[base-plan]: workspace/baseline.DeploymentPlan/plan.yml
+[full-plan]: templates/presentation/bronze-silver-gold-semantic.DeploymentPlan/plan.yml
+[bronze]: workspace/Caldova_Bronze.Lakehouse/.platform
+[ingest]: workspace/NB_Bronze_Ingest.Notebook/.platform
+[author]: https://learn.microsoft.com/fabric/cicd/deployment-plan/how-to-create-deployment-plan
 
 The code and synthetic fixture are covered by the MIT license in the
 `microsoft/fabric-samples` repository root.
