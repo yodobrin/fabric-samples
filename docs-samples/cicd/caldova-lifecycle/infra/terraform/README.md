@@ -1,6 +1,6 @@
 ---
 title: Prepare the Caldova practice workspaces
-date: 2026-12-20
+date: 2026-12-22
 status: preview
 tags: [fabric, terraform, cicd]
 ---
@@ -65,10 +65,10 @@ and both identities' access in Fabric.
 1. Enable Fabric Git integration for the operator and chosen provider.
    Copy the [sample](../../README.md) contents to the root of a private
    Azure Repos or GitHub repository. The operator needs repository access
-   and `main` must contain `/workspace` with the base definitions.
+   and `dev` must contain `/workspace` with the base definitions.
 2. In **Dev**, open **Workspace settings > Git integration**. Choose
    **Azure DevOps** (Azure Repos) or **GitHub**, authorize in Fabric, and
-   select the repository, branch `main`, and folder `/workspace`.
+   select the repository, branch `dev`, and folder `/workspace`.
 3. Select **Connect and sync**. Import from Git into Dev, not the reverse.
    Verify the base items, then return to
    [Build Dev](../../SETUP.md#2-build-dev-as-the-original-team-would).

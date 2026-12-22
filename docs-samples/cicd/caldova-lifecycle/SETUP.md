@@ -7,117 +7,42 @@ tags: [fabric, git, terraform, deployment-pipelines]
 
 # Set up the Caldova sample
 
-Start in the folder containing this file. Choose [Bash](#bash-on-macos-or-linux)
-or [PowerShell](#powershell-on-windows-preview). The local
-rehearsal needs Git 2.30 or later, Python 3.11 with `venv` and `ensurepip`,
-and Java 17. The prerequisite scripts check your tools without installing
-anything or signing in. Stop on `FAIL`, fix the issues and repeat the check.
-Continue only after `Machine checks passed`.
-
-## Bash on macOS or Linux
-
-```bash
-bash scripts/check-prerequisites.sh
-```
-
-After the check passes, create and activate the environment:
-
-```bash
-python3.11 -m venv .venv
-source .venv/bin/activate
-```
-
-Continue with [install and rehearse](#install-and-rehearse). In a new
-terminal, recheck your tools (including `JAVA_HOME`), then rerun the
-`source` command to reactivate the existing environment.
-
-## PowerShell on Windows (preview)
-
-Use PowerShell 7.2 or later and the Python launcher (`py`). These commands and the
-[PowerShell script](scripts/check-prerequisites.ps1) still need a Windows
-run, including local Spark. If scripts are blocked, use an approved
-development environment rather than changing execution policy.
-
-```powershell
-.\scripts\check-prerequisites.ps1
-```
-
-After the check passes, create and activate the environment:
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-In a new terminal, recheck your tools and `JAVA_HOME`, then rerun the
-activation command.
-
-## Install and rehearse
-
-In the activated environment, run these commands in either shell. Package
-installation needs network access. Stop if any command fails.
-
-```text
-python -m pip install -r requirements-ci.txt
-python -m pip check
-python scripts/ci.py
-python examples/rehearse.py
-```
-
-The first script validates the package, runs the tests and executes the
-notebook transformation cells in local Spark. Look for `PASS Default/dev`
-and `PASS test/prod`. The rehearsal creates a temporary Git repository with
-a fictional Warehouse. It proves `> 90` fails, restores `>= 90` and selects
-the five items to release. Compare `aged=2` and `aged=1` to the
-[expected results](README.md#what-to-expect). It ends with
-`Offline rehearsal passed: 5 selected items. No deployment.`
-
-**Stop here for a local run.** No Fabric sign-in is needed. The temporary
-repository is discarded. Run this rehearsal only on the original sample,
-not on a checkout already configured for a real Warehouse.
+Sign in to [Microsoft Fabric](https://app.fabric.microsoft.com/) with
+your Fabric account. Confirm you're in the practice tenant and can create
+workspaces on the intended capacity, use Git integration and create a
+deployment pipeline. Use only disposable workspaces. The sample replaces
+tables and consumes capacity. Keep releases disabled during setup.
 
 ## Fabric setup
 
-The following steps use real capacity and write data. They have not been
-proven against a tenant. Obtain approval for dedicated practice workspaces
-and a runner. Keep releases disabled until the baseline passes.
-
-Check Terraform (1.8 or later, below 2.0) and Azure CLI in your shell.
-`--live` and `-Live` check installed tools, **not** access or permissions.
-If you installed Terraform outside `PATH`, add its directory to your
-current shell and rerun the check before continuing.
-
-Bash:
-
-```bash
-bash scripts/check-prerequisites.sh --live
-```
-
-PowerShell:
-
-```powershell
-.\scripts\check-prerequisites.ps1 -Live
-```
+Obtain approval for the practice workspaces and a dedicated release
+identity. Use the same tenant for Fabric and Azure CLI.
 
 ## 1. Create a private practice repository
 
 Use **one** provider per installation. Put the sample's tracked files at
-the root of an empty private GitHub or Azure Repos repository on `main`.
+the root of an empty private GitHub or Azure Repos repository on `dev`.
 Include `.github`, `.gitignore`, `.platform` files and the MIT license.
-Don't copy `.venv`, `.git`, Terraform state or local credentials. Work in
-the private checkout from now on. Repeat the machine check, environment creation,
-activation, install and `pip check` there. Never put configured definitions,
-credentials, state or receipts back into the public sample.
+Don't copy `.venv`, `.git`, Terraform state or local credentials.
 Confirm that `git ls-files .github workspace` lists both workflow YAML files,
-the composite action and the Fabric `.platform` files. Commit the template
-before configuring the Warehouse. Protect `main` with PR review and require
-the validation job described below. Review workflow and script edits as code.
+the composite action and the Fabric `.platform` files. Push the template
+and set `dev` as the default branch in the private repository. Protect it
+with independent PR review and require the validation job described under
+[GitHub Actions](#github-actions) or [Azure Pipelines](#azure-pipelines).
+Review workflow and script edits as code.
+
+Work from your private checkout on `dev`. Use Git 2.30 or later, Python
+3.11, Terraform 1.8 or later (below 2.0) and Azure CLI. If `python`
+doesn't start Python 3.11, use `python3.11` in Bash or `py -3.11` in
+PowerShell 7.2 or later. The hosted jobs install the test dependencies.
+
+### Provision the workspaces
 
 Follow [Terraform setup](infra/terraform/README.md), starting with local
 validation. Return to the sample root afterward. The human operator creates
 the three workspaces and deployment pipeline on an existing Fabric capacity.
 Check the names, assignments, runner grants and Terraform outputs. Connect
-**only Dev** to `main`, folder `/workspace`. Enable Git integration and
+**only Dev** to `dev`, folder `/workspace`. Enable Git integration and
 Deployment Plans for the practice group. The exercise needs public cloud
 endpoints and a separate workspace for branch-out.
 
@@ -153,16 +78,17 @@ endpoints and a separate workspace for branch-out.
      --warehouse-sql-endpoint "$SQL_HOST"
    ```
 
-   In either shell, check the baseline before committing:
+   In either shell, check that only the three new folders are staged:
 
    ```text
-   python scripts/ci.py
    git add workspace
+   git diff --cached --stat
    git commit -m "Bind the recall model to the Dev Warehouse"
    git push -u origin setup/presentation
    ```
 
-4. Review and merge the three added folders. Update Dev from Git. Verify all
+4. After review and successful PR checks, merge into `dev`. Update Dev
+   from Git. Verify all
    17 items, including the report, model and full Deployment Plan. The
    generated model is private. The script refuses to overwrite it.
 5. Check the report points at the Dev model and that its `DatabaseQuery`
@@ -216,10 +142,8 @@ login doesn't carry over. Create or share a read-capable
 that connection ID. Automatic credentials don't work for service principals.
 Never put tokens in variables, YAML or Terraform state.
 
-Set these nonsecret variables in the chosen provider. For the local check,
-set the four IDs as environment variables in the current shell too. Use
-`export CALDOVA_DEV_ID="..."` in Bash or `$env:CALDOVA_DEV_ID = "..."` in
-PowerShell. Substitute the reviewed Terraform outputs:
+Set these nonsecret variables in the chosen provider. Use the reviewed
+Terraform outputs and the commit ID of the verified baseline:
 
 | Variable | Value |
 |---|---|
@@ -227,32 +151,13 @@ PowerShell. Substitute the reviewed Terraform outputs:
 | `CALDOVA_DEV_ID` | `workspace_ids.Dev` |
 | `CALDOVA_TEST_ID` | `workspace_ids.Test` |
 | `CALDOVA_PROD_ID` | `workspace_ids.Production` |
-| `CALDOVA_BASE` | Full SHA of the verified, configured `main` |
+| `CALDOVA_BASE` | Full SHA of the verified, configured `dev` |
 | `CALDOVA_ENABLED` | `false` during setup |
-
-With Azure CLI already signed into the practice directory, use a clean
-checkout of configured `main`. This checks the **current identity** without
-syncing or deploying. Repeat under the runner identity in a trusted job
-before enabling releases. A human check doesn't prove runner access.
-
-```text
-git switch main
-git pull --ff-only
-git rev-parse HEAD
-python -m pip install -r requirements-release.txt
-python scripts/release.py baseline
-```
-
-Expect Dev `3`, Test `2`, Production `2` for ongoing recalls. This checks
-Dev Git status, stage assignments, pairings, bindings and model queries.
-If the runner can't read status for this workspace or a workload can't
-use this identity, stop and record the failing call. Don't skip the check.
-Do not substitute a personal credential in the hosted runner.
 
 ### GitHub Actions
 
-Require [Caldova PR](.github/workflows/ci.yml) on `main`. Create environments
-`caldova-test` and `caldova-production` restricted to protected `main`.
+Require [Caldova PR](.github/workflows/ci.yml) on `dev`. Create environments
+`caldova-test` and `caldova-production` restricted to protected `dev`.
 Set the Dev operator as a required reviewer on `caldova-test`. This pauses
 the Test job for the operator to sync Dev. The manual baseline job uses
 the same environment, so it also needs operator approval.
@@ -267,10 +172,10 @@ uses one concurrency group across Test and the Production approval.
 ### Azure Pipelines
 
 Create a pipeline from [azure-pipelines.yml](azure-pipelines.yml). Use it
-as required build validation on the Azure Repos `main` branch. Create an
+as required build validation on the Azure Repos `dev` branch. Create an
 Azure Resource Manager workload identity service connection named
 `caldova-practice` with the runner application and an authorized subscription.
-Restrict it to this pipeline and enforce a protected `refs/heads/main`
+Restrict it to this pipeline and enforce a protected `refs/heads/dev`
 branch control check on the connection itself. PR builds must not use it.
 The Azure CLI task supplies the connection IDs; `AzurePipelinesCredential`
 uses the job token to renew assertions only in that task.
@@ -285,10 +190,12 @@ queue runs and override variables.
 
 ### Exercise the selected identity
 
-On configured `main`, choose **Run workflow** in *Caldova practice release*
+On configured `dev`, choose **Run workflow** in *Caldova practice release*
 or **Run pipeline** in Azure Pipelines. A manual run checks the baseline
 only, even when releases are enabled. Check all three model results in the
-log. This verifies read access, not the ability to deploy or execute jobs.
+log. This checks Git status, stage assignments, pairings, bindings and
+model queries, not the ability to deploy or execute jobs. Stop if the
+runner can't read Git status. Don't substitute a personal credential.
 
 **Ready to start:** Dev shows three ongoing recalls. Test and Production
 each show two. No report has the aging card yet. The hosted baseline check

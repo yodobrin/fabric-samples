@@ -28,7 +28,7 @@ def main():
             run("git", "-c", "user.name=Caldova", "-c", "user.email=local@example.invalid",  # pii-allow
                 "-c", "commit.gpgSign=false", "commit", "-qm", message)
 
-        run("git", "init", "-q", "-b", "main")
+        run("git", "init", "-q", "-b", "dev")
         run(sys.executable, "scripts/configure-presentation.py",
             "--warehouse-id", "00000000-0000-0000-0000-000000000001",
             "--warehouse-sql-endpoint", "example.datawarehouse.fabric.microsoft.com")
@@ -46,7 +46,7 @@ def main():
         print("Expected failure: > 90 excluded recall A. Restoring >= 90.", flush=True)
         gold.write_text(correct)
         commit("Include recalls open exactly 90 days")
-        run(sys.executable, "scripts/ci.py", "--release", "--base", "main")
+        run(sys.executable, "scripts/ci.py", "--release", "--base", "dev")
         items = json.loads((repo / "release.json").read_text())["items"]
         print(f"Offline rehearsal passed: {len(items)} selected items. No deployment.")
 

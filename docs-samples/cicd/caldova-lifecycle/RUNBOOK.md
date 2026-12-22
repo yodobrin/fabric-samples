@@ -7,32 +7,31 @@ tags: [fabric, git, deployment-pipelines]
 
 # Release the Caldova report change
 
-Operations needs to see how many ongoing recalls are at least 90 days old.
 Start from the [verified baseline](SETUP.md) in your private repository.
 Dev should show three ongoing recalls, Test and practice Production two
 each. None should have the aging card. If that's not what you see, stop
 and reconcile the baseline before branching.
 
 This exercise writes to real practice workspaces and replaces tables.
-The live steps still need validation. For a local-only rehearsal, use
-[Install and rehearse](SETUP.md#install-and-rehearse) instead.
+Sign in to Fabric with the account you used for setup. The live steps
+still need validation.
 
-## 1. Branch out and demonstrate the fix
+## 1. Branch out and verify the change
 
 1. From clean Dev, [branch out][branches] to `feature/aged-recalls` and a
    new disposable workspace. Choose `bronze-silver-gold-semantic` as the
    Deployment Plan. Inspect Bronze, Silver, Warehouse bootstrap, Gold and
    validation results before using the model. The plan orders dependencies;
    it doesn't rewrite a literal Dev SQL connection. Keep the Dev window.
-2. Follow the [change exercise](examples/README.md). Show the failing
-   `> 90` check, then the passing `>= 90` check. Push only the five files.
+2. [Apply the supplied change](examples/README.md). Push only the five files.
    Update the feature workspace, not Dev. If its model still targets Dev,
    edit `DatabaseQuery` in the **feature workspace only** to use its local
    Warehouse and configure its connection. Don't commit this local binding.
    Verify the feature report after the load: three ongoing, two aged.
-3. Open the PR. Check the SQL schema, bootstrap migration, Gold calculation,
-   model measure and report card together. The generated Dev connection
-   must not change. Require green CI and review. Now set `CALDOVA_ENABLED`
+3. Open a PR from `feature/aged-recalls` to `dev`. Verify that the hosted
+   checks list the five expected items and show `aged=2` for `Default/dev`
+   and `aged=1` for `test/prod`. Confirm the Dev connection hasn't changed.
+   After the checks pass and a reviewer approves, set `CALDOVA_ENABLED`
    to `true` and merge. Keep `CALDOVA_BASE` pinned to the baseline.
 
 ## 2. Decide whether to promote
@@ -48,7 +47,7 @@ Wait for the `caldova-test` review in GitHub Actions or the
 doesn't pause, stop and check the environment protections in [setup](SETUP.md).
 
 1. Match `release.json` in the `release` artifact to the merge SHA and
-   five items. Confirm that `main` still points to that commit.
+   five items. Confirm that `dev` still points to that commit.
 2. In Dev, open **Source control**. Start from the verified `CALDOVA_BASE`
    revision. Expect only the five modified items in the manifest. Stop
    for conflicts, local edits, deletions or any other changes.
@@ -74,7 +73,7 @@ After approval the runner checks Test again, uses **Test** item IDs for the
 same five items, and repeats processing and checks in practice Production.
 Open the Production report and verify the same cards.
 
-A later merge to `main` doesn't change Test by itself. A second deployment
+A later merge to `dev` doesn't change Test by itself. A second deployment
 or a manual Test edit can. The API copies **current stage content**, not a
 snapshot of the Git commit. The lock serializes this runner only. Restrict
 Test writes, use one runner, and don't edit Test during approval. Deployment
@@ -87,7 +86,7 @@ reject, restore the reviewed content, retest and request fresh approval.
   Fabric before retrying. Never blindly repeat a deployment. If definitions
   moved but processing failed, repair the binding or access first, then
   rerun the target checks. Don't manufacture a receipt or bypass approval.
-- If `main` advanced, stop and review the newer run. If Dev isn't clean
+- If `dev` advanced, stop and review the newer run. If Dev isn't clean
   or the sync failed, reconcile Dev before retrying. A failed second Git
   check means definitions might already be in Test. Inspect deployment
   history and retest before approving anything.

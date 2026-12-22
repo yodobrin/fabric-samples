@@ -1,6 +1,6 @@
 trigger:
   branches:
-    include: [main]
+    include: [dev]
   paths:
     include: [workspace/**]
 
@@ -28,17 +28,17 @@ stages:
               pip install -r requirements-ci.txt
               if [ "$BUILD_REASON" = PullRequest ]; then
                 python scripts/ci.py --base HEAD^1
-              elif [ "$BUILD_REASON" != Manual ] && [ "$BUILD_SOURCEBRANCH" = refs/heads/main ] && [ "${CALDOVA_ENABLED:-}" = true ]; then
+              elif [ "$BUILD_REASON" != Manual ] && [ "$BUILD_SOURCEBRANCH" = refs/heads/dev ] && [ "${CALDOVA_ENABLED:-}" = true ]; then
                 python scripts/ci.py --release --base "$CALDOVA_BASE"
               else
                 python scripts/ci.py
               fi
           - publish: release.json
             artifact: release
-            condition: and(succeeded(), ne(variables['Build.Reason'], 'Manual'), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['CALDOVA_ENABLED'], 'true'))
+            condition: and(succeeded(), ne(variables['Build.Reason'], 'Manual'), eq(variables['Build.SourceBranch'], 'refs/heads/dev'), eq(variables['CALDOVA_ENABLED'], 'true'))
 
   # One exclusive environment lock spans both promotions and the server-side wait.
-  - ${{ if eq(variables['Build.SourceBranch'], 'refs/heads/main') }}:
+  - ${{ if eq(variables['Build.SourceBranch'], 'refs/heads/dev') }}:
     - stage: Baseline
       dependsOn: Validate
       condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'))

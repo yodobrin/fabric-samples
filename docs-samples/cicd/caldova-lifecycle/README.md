@@ -1,34 +1,33 @@
 ---
 title: "Microsoft Fabric CI/CD: From feature branch to production"
-date: 2026-12-20
+date: 2026-12-22
 status: preview
 tags: [fabric, cicd, deployment-pipelines]
 ---
 
 # Microsoft Fabric CI/CD: From feature branch to production
 
-Caldova's operations team can see how many recalls are open. They need to
-know how many have been open **at least 90 days**. Add the measure and report
-card, catch a boundary error, and promote the fix through disposable Fabric
-workspaces. Choose GitHub Actions or Azure Pipelines. The checks, selection,
-Fabric calls and expected business result are the same.
+Use Fabric Git integration to test a supplied Power BI report change in
+isolation. After review, use GitHub Actions or Azure Pipelines to call a
+Fabric deployment pipeline and promote only the changed items.
 
-**Preview:** Rehearse locally first. Hosted runners, Terraform apply, Fabric
+**You need a Microsoft Fabric account and access to a capacity.** Sign in
+to [Fabric](https://app.fabric.microsoft.com/) in your practice tenant.
+Your first goal is to open **Recall Overview** in Dev and see four total
+recalls, three ongoing recalls and no aging card.
+
+**Preview:** Hosted runners, Terraform apply, Fabric
 connections, actual reports and both stage deployments still need live proof.
 Use only dedicated practice workspaces, never business data. The sample
 replaces tables, even in the practice workspace named Production.
 
 ## Start here
 
-- **First time?** [Set up your machine](SETUP.md) and rehearse the change
-  without a tenant. Choose [Bash](SETUP.md#bash-on-macos-or-linux) or
-  [PowerShell on Windows](SETUP.md#powershell-on-windows-preview).
-- **Ready for Fabric?** [Build the practice environment](SETUP.md#fabric-setup)
-  once. Verify the original report in Dev, Test and Production.
+- **First time?** [Set up the practice environment](SETUP.md). Connect
+  the Dev workspace to the protected `dev` branch. Verify the original
+  report in Dev, Test and practice Production.
 - **Baseline verified?** [Run the change](RUNBOOK.md). Branch out with a
-  Deployment Plan, fix the calculation, review the PR and promote the change.
-- **Testing on Windows?** Use the [Copilot handoff](windows-validation.md)
-  to test a fresh clone and record what worked or blocked the exercise.
+  deployment plan, compare the reports and review the PR checks.
 
 ## What to expect
 
@@ -73,6 +72,12 @@ copies definitions **between** workspaces. It doesn't copy their data.
 
 The code and synthetic fixture are covered by the MIT license in the
 `microsoft/fabric-samples` repository root.
+
+## Maintainer checks
+
+For offline regression testing on an unconfigured copy, see the
+[Windows validation guide](windows-validation.md#2-rehearse-locally).
+These checks don't verify a Fabric deployment.
 
 ---
 > 🤖 *Co-edited with AI (GitHub Copilot CLI)*

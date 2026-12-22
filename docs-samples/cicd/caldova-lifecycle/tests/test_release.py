@@ -165,7 +165,7 @@ class ReleaseTests(unittest.TestCase):
             self.promote()
         self.assertEqual(self.api.jobs, [])
 
-    def test_newer_main_does_not_replace_tested_items(self):
+    def test_newer_dev_commit_does_not_replace_tested_items(self):
         receipt = self.promote()
         self.api.remote = "newer"
         self.promote(receipt)
