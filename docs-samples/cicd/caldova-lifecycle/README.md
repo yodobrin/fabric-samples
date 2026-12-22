@@ -13,11 +13,11 @@ Fabric deployment pipeline and promote only the changed items.
 
 **You need a Microsoft Fabric account and access to a capacity.** Sign in
 to [Fabric](https://app.fabric.microsoft.com/) in your practice tenant.
-Your first goal is to open **Recall Overview** in Dev and see four total
-recalls, three ongoing recalls and no aging card.
+Your first goal is to open `Caldova_Drug_Recall_Overview` in Dev.
+On the **Recall Overview** page, look for four total recalls, three
+ongoing recalls, and no aging card.
 
-**Preview:** Hosted runners, Terraform apply, Fabric
-connections, actual reports and both stage deployments still need live proof.
+**Preview:** The end-to-end release hasn't been verified yet.
 Use only dedicated practice workspaces, never business data. The sample
 replaces tables, even in the practice workspace named Production.
 

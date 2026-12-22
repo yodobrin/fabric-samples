@@ -38,7 +38,7 @@ terraform validate
 terraform test
 ```
 
-## Provision later in an authorized practice tenant
+## Prepare the practice tenant
 
 **Operator:** Run Terraform as the human who will connect Dev. Use
 [Azure CLI user authentication][auth] in the practice tenant.
@@ -98,25 +98,28 @@ and check `terraform output`:
 - `workspace_ids` and `stage_ids` map stage names to IDs.
   `deployment_pipeline_id` identifies the pipeline.
 
-Keep releases disabled. [Runner setup](../../SETUP.md#4-set-up-the-runner-and-check-the-baseline)
-covers federation, tenant settings, connections and any Azure role
-assignment needed for Azure Pipelines. If Fabric can't find the new
-principal, confirm its object ID in the correct directory. Allow time for
-replication, then generate and review a new plan against the same state.
+### If a role assignment fails with `PrincipalNotFound`
+
+Terraform can create the workspaces and pipeline before Fabric recognizes
+the new service principal. Don't start over or reuse the original plan.
+
+1. Check the tenant and enterprise application's object ID in Microsoft
+   Entra ID. Compare `terraform state list` with the resources and role
+   assignments in Fabric. If they disagree, reconcile them before you retry.
+2. Allow time for replication. In the same directory, with the same state
+   and inputs, run `terraform plan -out=remaining.tfplan`.
+3. Review `terraform show remaining.tfplan`. If it lists only the missing
+   approved assignments, run `terraform apply remaining.tfplan`. Stop for
+   any other change. Verify the roles and run `terraform plan` again.
+   Expect no changes.
 
 ## Connect only Dev to Git
 
-1. Enable Fabric Git integration for the operator and chosen provider.
-   Copy the [sample](../../README.md) contents to the root of a private
-   Azure Repos or GitHub repository. The operator needs repository access
-   and `dev` must contain `/workspace` with the base definitions.
-2. In **Dev**, open **Workspace settings > Git integration**. Choose
-   **Azure DevOps** (Azure Repos) or **GitHub**, authorize in Fabric, and
-   select the repository, branch `dev`, and folder `/workspace`.
-3. Select **Connect and sync**. Import from Git into Dev, not the reverse.
-   Verify the base items, then return to
-   [Build Dev](../../SETUP.md#2-build-dev-as-the-original-team-would).
-   Leave **Test** and **Production** disconnected from Git.
+Return to the private repository root and [build Dev][build].
+Keep releases disabled. [Runner setup][runner] covers federation,
+tenant settings, connections, and Azure permissions.
+
+## Clean up
 
 For cleanup, disable releases, remove the hosted service connection or
 federated credentials and disconnect Git in Dev. Review the output of
@@ -125,6 +128,8 @@ workspaces and their contents, the pipeline, grants and any identity
 created by this configuration.
 It leaves an externally managed identity, the capacity and repository intact.
 
+[build]: ../../SETUP.md#2-build-dev-as-the-original-team-would
+[runner]: ../../SETUP.md#4-set-up-the-runner-and-check-the-baseline
 [auth]: https://registry.terraform.io/providers/microsoft/fabric/1.16.0/docs/guides/auth_app_reg_user
 [app]: https://registry.terraform.io/providers/hashicorp/azuread/3.10.0/docs/resources/application
 [sp]: https://registry.terraform.io/providers/hashicorp/azuread/3.10.0/docs/resources/service_principal

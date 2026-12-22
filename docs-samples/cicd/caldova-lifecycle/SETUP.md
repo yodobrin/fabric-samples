@@ -24,11 +24,16 @@ Use **one** provider per installation. Put the sample's tracked files at
 the root of an empty private GitHub or Azure Repos repository on `dev`.
 Include `.github`, `.gitignore`, `.platform` files and the MIT license.
 Don't copy `.venv`, `.git`, Terraform state or local credentials.
-Confirm that `git ls-files .github workspace` lists both workflow YAML files,
-the composite action and the Fabric `.platform` files. Push the template
-and set `dev` as the default branch in the private repository. Protect it
-with independent PR review and require the validation job described under
-[GitHub Actions](#github-actions) or [Azure Pipelines](#azure-pipelines).
+After staging the files, run `git ls-files .github workspace`. Check for
+both workflow YAML files, the composite action, and the Fabric `.platform`
+files. Push the sample and set `dev` as the default branch. Require
+independent pull request review and a passing check:
+
+- **GitHub:** Require the `validate` job in [Caldova PR](.github/workflows/ci.yml).
+- **Azure Repos:** Create a pipeline from [azure-pipelines.yml](azure-pipelines.yml)
+  on `dev`. Save it without running it. Add it as an automatic, required
+  build validation policy on `dev`.
+
 Review workflow and script edits as code.
 
 ### Check Azure DevOps access before setup
@@ -75,63 +80,111 @@ validation. Review the plan for three workspaces on your existing capacity,
 a deployment pipeline and a dedicated release identity. By default,
 Terraform creates the app registration and service principal for you.
 After approved provisioning, check the assignments and save the Terraform
-outputs privately. Return to the sample root. Connect
-**only Dev** to `dev`, folder `/workspace`. Enable Git integration and
-Deployment Plans for the practice group. The exercise needs public cloud
-endpoints and a separate workspace for branch-out.
+outputs privately. Return to the private repository root. Confirm that
+the practice group can use Git integration and deployment plans. You also
+need a separate workspace for branch-out.
+
+For Azure Repos, have the resource owners complete the
+[Azure Pipelines setup](#azure-pipelines) before merging the setup pull
+request. Don't run the manual baseline check until all three reports work.
 
 ## 2. Build Dev as the original team would
 
-1. Import from Git in Dev. Check the 14 base items against the
-   [manifest](sample-manifest.json). In `VL_Caldova`, select `dev` or leave
-   Default active. Both start on October 1.
-2. Run `NB_Bootstrap_Warehouse`. Check that `Caldova_Gold` contains
-   `dbo.monthly_recall_summary`. Wait for the SQL endpoint to become ready.
-   Don't start the full data pipeline yet: its last activity needs the model.
-3. Copy the Dev Warehouse **item ID** and **SQL endpoint hostname**, not the
-   workspace ID or a connection string containing credentials. In your
-   private checkout, set `WAREHOUSE_ID` and `SQL_HOST` to those values
-   as shell variables. Create the branch and configure the model in
-   **one** shell.
+### Import the base items once
+
+1. As the workspace admin, open **Workspace settings** > **Git integration**
+   in empty Dev. Select **Azure DevOps** or **GitHub**, your private repo,
+   branch `dev`, and folder `/workspace`. Leave Test and Production disconnected.
+2. Select **Connect and sync**. Import **from Git** without running a plan.
+   If the sync already finished, don't repeat it. Check the 14 folders in
+   `workspace/` against the items in Dev. Include the `baseline` plan, but
+   don't count the SQL analytics endpoints Fabric creates for the lakehouses.
+   The report, model, and full plan are still in `templates/presentation/`.
+3. Refresh **Source control**. Check that Dev matches the latest `dev`
+   commit and has no pending changes. If `Caldova_Gold` shows as modified,
+   compare the table SQL, `Caldova_Gold.sqlproj`, and `publishprofile.xml`
+   with Git. The profile controls [Warehouse deployment settings][profile].
+   Don't discard changes or remove the profile to clear the warning.
+   Resolve differences with the workspace owner before continuing.
+4. In `VL_Caldova`, keep **Default** or select `dev`. Both set
+   `ingest_window_start` to `2024-10-01`.
+
+### Check the Warehouse before loading data
+
+Open `Caldova_Gold` in Dev. When the SQL endpoint is ready, run this query:
+
+```sql
+SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = 'monthly_recall_summary'
+ORDER BY ORDINAL_POSITION;
+```
+
+Compare the seven columns with the [table definition][table]. If they match,
+skip `NB_Bootstrap_Warehouse`. The Git project already defines the table.
+If the table is missing, confirm you can view the schema, run the notebook
+once, and check again. It creates a missing table but doesn't repair an
+existing one. If the columns differ or the query fails, stop. A capacity
+error such as `24801` doesn't mean the table is missing.
+
+Don't start the data pipeline yet. Its last activity refreshes the model
+you add next.
+
+### Add the model, report, and full plan
+
+1. From `Caldova_Gold` in Dev, copy the Warehouse **item ID** from its URL
+   and the **server hostname** from its SQL connection string. Don't use
+   the workspace ID, Git logical ID, or the full connection string.
+   In your private checkout on `dev`, replace `<id>` and `<host>` in the
+   command for your shell. The script fills in the template for you.
 
    Bash:
 
    ```bash
    git switch -c setup/presentation
    python scripts/configure-presentation.py \
-     --warehouse-id "$WAREHOUSE_ID" \
-     --warehouse-sql-endpoint "$SQL_HOST"
+     --warehouse-id "<id>" \
+     --warehouse-sql-endpoint "<host>"
    ```
 
-   PowerShell (use `$WAREHOUSE_ID` and `$SQL_HOST`):
+   PowerShell:
 
    ```powershell
    git switch -c setup/presentation
    python scripts/configure-presentation.py `
-     --warehouse-id "$WAREHOUSE_ID" `
-     --warehouse-sql-endpoint "$SQL_HOST"
+     --warehouse-id "<id>" `
+     --warehouse-sql-endpoint "<host>"
    ```
 
-   In either shell, check that only the three new folders are staged:
+2. Run `git status --short`. Expect only the three folders below. Stage
+   them and review the file list before committing:
 
-   ```text
+   ```console
    git add workspace
    git diff --cached --stat
+   ```
+
+   Check for `Caldova_Recall_Model.SemanticModel`,
+   `Caldova_Drug_Recall_Overview.Report`, and
+   `bronze-silver-gold-semantic.DeploymentPlan`. If the list matches, run:
+
+   ```console
    git commit -m "Bind the recall model to the Dev Warehouse"
    git push -u origin setup/presentation
    ```
 
-4. After review and successful PR checks, merge into `dev`. Update Dev
-   from Git. Verify all
-   17 items, including the report, model and full Deployment Plan. The
-   generated model is private. The script refuses to overwrite it.
-5. Check the report points at the Dev model and that its `DatabaseQuery`
+3. Open a pull request to `dev`. After independent review and successful
+   checks, merge it. In Dev, select **Update from Git**. Verify all 17
+   [sample items](sample-manifest.json) and no pending changes.
+4. Check the report points at the Dev model and that its `DatabaseQuery`
    uses the Dev SQL host and Warehouse ID. Configure the model connection
    with a fixed identity that can read that Warehouse. For the automated
    DAX check, avoid SSO and row-level security [limitations][query].
-6. Run `PL_Orchestrate_Recall_Medallion` with the defaults, then
+5. Run `PL_Orchestrate_Recall_Medallion` with the defaults, then
    `NB_Validate_Environment` in `gate` mode. Expect `PASS`, four total and
-   three ongoing recalls. Open the report. No aging card exists yet.
+   three ongoing recalls. Open `Caldova_Drug_Recall_Overview`. On the
+   **Recall Overview** page, check the totals with no filters. There's
+   no aging card yet.
 
 The pipeline passes the active library values to Bronze, runs Silver and
 Gold, then refreshes the local model once. Standalone Bronze post-actions
@@ -196,7 +249,7 @@ Terraform outputs and the commit ID of the verified baseline:
 
 ### GitHub Actions
 
-Require [Caldova PR](.github/workflows/ci.yml) on `dev`. Create environments
+Create environments
 `caldova-test` and `caldova-production` restricted to protected `dev`.
 Set the Dev operator as a required reviewer on `caldova-test`. This pauses
 the Test job for the operator to sync Dev. The manual baseline job uses
@@ -212,8 +265,12 @@ uses one concurrency group across Test and the Production approval.
 
 ### Azure Pipelines
 
-Create a pipeline from [azure-pipelines.yml](azure-pipelines.yml). Use it
-as required build validation on the Azure Repos `dev` branch. Follow the
+Use the pipeline you created for build validation. A merge into `dev`
+that changes `workspace/` triggers it. Azure Pipelines can check the
+environment and service connection before it evaluates stage conditions,
+even with `CALDOVA_ENABLED=false`.
+
+Follow the
 [manual workload identity setup][ado-federation] for an Azure Resource
 Manager service connection named `caldova-practice`. Use an authorized
 subscription, `runner_tenant_id` and `runner_client_id`. Don't let Azure
@@ -231,7 +288,8 @@ Restrict it to this pipeline and enforce a protected `refs/heads/dev`
 branch control check on the connection itself. PR builds must not use it.
 The Azure CLI task supplies the connection IDs; `AzurePipelinesCredential`
 uses the job token to renew assertions only in that task.
-On the `caldova-practice` **environment**, add an approval check for the
+Create a separate **environment** named `caldova-practice`. Authorize this
+pipeline to use it. Add an approval check for the
 Dev operator and an exclusive lock. The approval pauses the `Release`
 stage before Test. The manual `Baseline` stage doesn't use this environment.
 Set `CALDOVA_APPROVERS` to an independent reviewer or group that doesn't
@@ -239,6 +297,8 @@ include the Dev operator. The lock covers
 the release stage, including its server-side manual validation. Ensure
 hosted job time limits allow the Spark runs. Restrict who can edit checks,
 queue runs and override variables.
+
+If you're setting up Dev, return to [the initial import](#import-the-base-items-once).
 
 ### Exercise the selected identity
 
@@ -253,6 +313,8 @@ runner can't read Git status. Don't substitute a personal credential.
 each show two. No report has the aging card yet. The hosted baseline check
 passed and releases are still disabled. [Run the change](RUNBOOK.md).
 
+[table]: workspace/Caldova_Gold.Warehouse/dbo/Tables/monthly_recall_summary.sql
+[profile]: https://learn.microsoft.com/fabric/data-warehouse/deployment-configurations
 [binding]: https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process
 [rules]: https://learn.microsoft.com/fabric/cicd/deployment-pipelines/create-rules
 [git]: https://learn.microsoft.com/fabric/cicd/git-integration/git-automation
