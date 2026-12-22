@@ -100,14 +100,30 @@ request. Don't run the manual baseline check until all three reports work.
    `workspace/` against the items in Dev. Include the `baseline` plan, but
    don't count the SQL analytics endpoints Fabric creates for the lakehouses.
    The report, model, and full plan are still in `templates/presentation/`.
-3. Refresh **Source control**. Check that Dev matches the latest `dev`
-   commit and has no pending changes. If `Caldova_Gold` shows as modified,
-   compare the table SQL, `Caldova_Gold.sqlproj`, and `publishprofile.xml`
-   with Git. The profile controls [Warehouse deployment settings][profile].
-   Don't discard changes or remove the profile to clear the warning.
-   Resolve differences with the workspace owner before continuing.
-4. In `VL_Caldova`, keep **Default** or select `dev`. Both set
-   `ingest_window_start` to `2024-10-01`.
+3. Refresh **Source control**. Compare the last synced commit with the tip
+   of `dev`. Check **Updates** for incoming changes and **Changes** for
+   local edits. The commits can match even when an item is **Uncommitted**.
+4. Open `VL_Caldova` and select **Focus on Active**. In a new workspace,
+   expect **Default** to be active. Check that `ingest_window_start` is
+   `2024-10-01`. The `dev` value set uses the same date.
+
+### If the Warehouse is uncommitted after import
+
+In **Source control** > **Changes**, select **Review changes**. Select
+`Caldova_Gold` and compare **Last sync vs. workspace**. For example, the
+workspace copy of `Caldova_Gold.sqlproj` might lack the `ItemGroup` that
+references `publishprofile.xml`. That difference concerns [deployment
+settings][profile], not the table columns. Check both the [project][project]
+and its [profile][xml] in Git. If the Warehouse exposes **Settings** >
+**Deployment rules**, compare the rules with the profile. **Deployment
+scripts** aren't deployment rules.
+
+You can inspect the schema below, but a matching table doesn't clear the
+Git change. Don't commit, undo, or delete the profile to force a match.
+If the change persists, capture the synced commit and comparison for the
+workspace owner or Fabric support. Resume setup only when **Changes** and
+**Updates** are empty and Dev matches `dev`. The [runner][runner] checks
+both conditions.
 
 ### Check the Warehouse before loading data
 
@@ -132,9 +148,10 @@ you add next.
 
 ### Add the model, report, and full plan
 
-1. From `Caldova_Gold` in Dev, copy the Warehouse **item ID** from its URL
-   and the **server hostname** from its SQL connection string. Don't use
-   the workspace ID, Git logical ID, or the full connection string.
+1. Open `Caldova_Gold` in Dev. Copy the **item ID** after `/warehouses/`
+   in the URL, up to but not including `?`. In the Warehouse ribbon, open
+   **Settings** > **SQL endpoint**. Copy just the **server hostname** from
+   the SQL connection string. Don't use the workspace ID or Git logical ID.
    In your private checkout on `dev`, replace `<id>` and `<host>` in the
    command for your shell. The script fills in the template for you.
 
@@ -173,8 +190,11 @@ you add next.
    git push -u origin setup/presentation
    ```
 
-3. Open a pull request to `dev`. After independent review and successful
-   checks, merge it. In Dev, select **Update from Git**. Verify all 17
+3. Open a pull request to `dev`. In the validation log, find
+   `Changed workspace items:`. Expect the three folders you just staged,
+   not the five items from the later report exercise. After independent
+   approval and successful checks, merge it. In Dev, select **Update from
+   Git**. Verify all 17
    [sample items](sample-manifest.json) and no pending changes.
 4. Check the report points at the Dev model and that its `DatabaseQuery`
    uses the Dev SQL host and Warehouse ID. Configure the model connection
@@ -207,7 +227,10 @@ Complete Dev to Test before repeating from Test to practice Production.
    Warehouse hostname and item ID. Redeploy the model to apply the rule.
    Configure its fixed-identity connection. Verify the report's model and
    the model's source before processing. Stop if either is upstream.
-4. Run bootstrap, the full data pipeline and the validator in that order.
+4. Repeat the [schema check](#check-the-warehouse-before-loading-data) in
+   the target Warehouse. Run `NB_Bootstrap_Warehouse` only for a missing
+   table. Then run `PL_Orchestrate_Recall_Medallion` and
+   `NB_Validate_Environment` in `gate` mode.
    Check five Bronze rows, three accepted, one rejected, two Gold groups,
    three total recalls and two ongoing. Repeat the load: no counts should
    change. Save the validator output and an unfiltered report screenshot.
@@ -314,6 +337,9 @@ each show two. No report has the aging card yet. The hosted baseline check
 passed and releases are still disabled. [Run the change](RUNBOOK.md).
 
 [table]: workspace/Caldova_Gold.Warehouse/dbo/Tables/monthly_recall_summary.sql
+[project]: workspace/Caldova_Gold.Warehouse/Caldova_Gold.sqlproj
+[xml]: workspace/Caldova_Gold.Warehouse/publishprofile.xml
+[runner]: scripts/release.py
 [profile]: https://learn.microsoft.com/fabric/data-warehouse/deployment-configurations
 [binding]: https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process
 [rules]: https://learn.microsoft.com/fabric/cicd/deployment-pipelines/create-rules

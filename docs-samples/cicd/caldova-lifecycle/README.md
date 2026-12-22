@@ -80,11 +80,12 @@ other. The [setup script](scripts/configure-presentation.py) copies the
 model's Warehouse connection, not the plan's logical IDs.
 
 To see how you'd [build a plan on the Fabric canvas][author], open
-`bronze-silver-gold-semantic` in Dev. Find the `Caldova_Bronze` group,
-its `NB_Bronze_Ingest` post-deploy action and the dependency that makes
-Silver wait for Bronze. Saving a plan in Fabric assigns logical IDs to
-referenced items that don't have them yet. Committing records the links
-in Git.
+`baseline` in Dev after the first sync. In the `Caldova_Bronze_Lakehouse`
+group, find `Caldova_Bronze`. Under **Actions after**, look for
+`NB_Bronze_Ingest`. Follow the dependency that makes Silver wait for
+Bronze. You don't need to run or edit the plan. Saving a plan in Fabric
+assigns logical IDs to referenced items that don't have them yet.
+Committing records the links in Git.
 
 Compare the first group in `plan.yml` with the item files:
 
