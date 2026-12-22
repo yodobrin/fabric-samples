@@ -1,6 +1,6 @@
 ---
 title: Release the Caldova report change
-date: 2026-12-20
+date: 2026-12-22
 status: preview
 tags: [fabric, git, deployment-pipelines]
 ---
@@ -43,9 +43,25 @@ checkout. Release mode allows exactly the five exercise files and items.
 This is not a general dependency resolver. A full deploy is never the
 fallback for missing history, a deletion or an unexpected change.
 
-[The shared runner](scripts/release.py) checks Dev against the merge SHA,
-updates Dev from Git, and calls [Deploy Stage Content][deploy] with explicit
-Dev item IDs. It waits for completion, checks pairing and bindings, then
+Wait for the `caldova-test` review in GitHub Actions or the
+`caldova-practice` environment approval in Azure Pipelines. If the run
+doesn't pause, stop and check the environment protections in [setup](SETUP.md).
+
+1. Match `release.json` in the `release` artifact to the merge SHA and
+   five items. Confirm that `main` still points to that commit.
+2. In Dev, open **Source control**. Start from the verified `CALDOVA_BASE`
+   revision. Expect only the five modified items in the manifest. Stop
+   for conflicts, local edits, deletions or any other changes.
+   As the operator, select **Update from Git** and
+   wait for it to finish. Confirm there are no pending changes. Keep Dev
+   unchanged through deployment.
+3. Approve only the waiting Test handoff for that run. This isn't approval
+   for Production.
+
+[The shared runner](scripts/release.py) reads Dev Git status. It stops if
+the check fails, either Git head differs from the merge SHA or changes
+remain. It never updates Dev. It calls [Deploy Stage Content][deploy] with explicit
+Dev item IDs. It rechecks Git status after deployment, checks pairing and bindings, then
 runs bootstrap, the data pipeline and validation in Test. It queries the
 model and saves `test-receipt.json` with the selection, deployment evidence,
 job IDs and results. The runner doesn't use `fabric-cicd` to call the
@@ -71,7 +87,11 @@ reject, restore the reviewed content, retest and request fresh approval.
   Fabric before retrying. Never blindly repeat a deployment. If definitions
   moved but processing failed, repair the binding or access first, then
   rerun the target checks. Don't manufacture a receipt or bypass approval.
-- If Git moved before Dev sync, review the new head. If pairing or scope
+- If `main` advanced, stop and review the newer run. If Dev isn't clean
+  or the sync failed, reconcile Dev before retrying. A failed second Git
+  check means definitions might already be in Test. Inspect deployment
+  history and retest before approving anything.
+- If pairing or scope
   differs, stop and reconcile the baseline. Do not unassign a workspace
   to fix pairing: that can discard deployment rules and history.
 - For each provider retain the PR and run links, SHA, selected items, job

@@ -60,7 +60,7 @@ class Practice:
                 other["sourceItemId"] = item["itemId"]
         self.deployments = []
         self.jobs = []
-        self.head = "baseline"
+        self.head = "reviewed"
         self.remote = "reviewed"
         self.local_edit = False
         self.wrong_binding = False
@@ -72,12 +72,9 @@ class Practice:
         return [row.copy() for row in self.items[path.split("/")[2]].values()]
 
     def call(self, path, body=None, **kwargs):
-        if path.endswith("/git/status"):
+        if path == "workspaces/Dev/git/status" and body is None:
             return dict(remoteCommitHash=self.remote, workspaceHead=self.head,
                         changes=[{"workspaceChange": "Modified"}] if self.local_edit else [])
-        if path.endswith("/git/updateFromGit"):
-            self.head = body["remoteCommitHash"]
-            return {}
         if path == "pipeline/deploy":
             self.deployments.append(body)
             for row in self.items[body["targetStageId"]].values():
@@ -121,13 +118,45 @@ class ReleaseTests(unittest.TestCase):
                          self.manifest, receipt is not None, receipt)
 
     def test_baseline_check_does_not_deploy_or_sync(self):
-        self.api.remote = "baseline"
+        self.api.head = self.api.remote = "baseline"
         r.baseline_check(self.api, "pipeline", ["Dev", "Test", "Production"], "baseline")
         self.api.remote = "newer"
-        with self.assertRaisesRegex(ValueError, "clean baseline"):
+        with self.assertRaisesRegex(ValueError, "Remote moved"):
             r.baseline_check(self.api, "pipeline", ["Dev", "Test", "Production"], "baseline")
         self.assertEqual(self.api.head, "baseline")
         self.assertEqual(self.api.deployments, [])
+        self.assertEqual(self.api.jobs, [])
+
+    def test_unsynced_dev_stops_release_without_writing_git(self):
+        self.api.head = "baseline"
+        with self.assertRaisesRegex(ValueError, "Update from Git"):
+            self.promote()
+        self.assertEqual(self.api.deployments, [])
+        self.assertEqual(self.api.jobs, [])
+        self.api.head = "reviewed"
+        self.assertEqual(self.promote()["manifest"], self.manifest)
+
+    def test_denied_git_status_cannot_promote(self):
+        with patch.object(self.api, "call", side_effect=PermissionError("Git status denied")) as call:
+            with self.assertRaisesRegex(PermissionError, "Git status denied"):
+                self.promote()
+        call.assert_called_once_with("workspaces/Dev/git/status", result=True)
+        self.assertEqual(self.api.deployments, [])
+        self.assertEqual(self.api.jobs, [])
+
+    def test_dev_edit_during_deployment_stops_test_processing(self):
+        call = self.api.call
+
+        def edit_during_deploy(path, *args, **kwargs):
+            result = call(path, *args, **kwargs)
+            if path == "pipeline/deploy":
+                self.api.local_edit = True
+            return result
+
+        with patch.object(self.api, "call", side_effect=edit_during_deploy):
+            with self.assertRaisesRegex(ValueError, "Dev isn't clean"):
+                self.promote()
+        self.assertEqual(len(self.api.deployments), 1)
         self.assertEqual(self.api.jobs, [])
 
     def test_stale_target_evidence_does_not_start_jobs(self):

@@ -1,6 +1,6 @@
 ---
 title: Set up the Caldova sample
-date: 2026-12-20
+date: 2026-12-22
 status: preview
 tags: [fabric, git, terraform, deployment-pipelines]
 ---
@@ -208,7 +208,9 @@ Verify execution rights, model Read and Build, connection access, OneLake
 and Warehouse access. The runner must be able to deploy the selected item
 types. Check the identity used by notebook activities, not just the caller.
 
-The human's Git login does not carry over. Create or share a read-capable
+The operator updates Dev from Git. The runner only reads [Git status][status]
+to verify the commit and check for pending changes. The operator's Git
+login doesn't carry over. Create or share a read-capable
 [Git provider connection][git] for the private repo. As the runner, set
 [My Git Credentials][credentials] in Dev to `ConfiguredConnection` with
 that connection ID. Automatic credentials don't work for service principals.
@@ -243,14 +245,19 @@ python scripts/release.py baseline
 
 Expect Dev `3`, Test `2`, Production `2` for ongoing recalls. This checks
 Dev Git status, stage assignments, pairings, bindings and model queries.
-If a workload can't use this identity, stop and record the failing call.
+If the runner can't read status for this workspace or a workload can't
+use this identity, stop and record the failing call. Don't skip the check.
 Do not substitute a personal credential in the hosted runner.
 
 ### GitHub Actions
 
 Require [Caldova PR](.github/workflows/ci.yml) on `main`. Create environments
 `caldova-test` and `caldova-production` restricted to protected `main`.
-Require an independent reviewer on production and prevent self-review.
+Set the Dev operator as a required reviewer on `caldova-test`. This pauses
+the Test job for the operator to sync Dev. The manual baseline job uses
+the same environment, so it also needs operator approval.
+Require an independent reviewer on `caldova-production` and prevent
+self-review. Don't include the Dev operator among production reviewers.
 Use a GitHub plan that supports these protections in private repositories.
 Configure [OIDC][oidc] for each environment subject and set `AZURE_CLIENT_ID`
 and `AZURE_TENANT_ID`. Azure Identity requests fresh GitHub assertions
@@ -267,8 +274,11 @@ Restrict it to this pipeline and enforce a protected `refs/heads/main`
 branch control check on the connection itself. PR builds must not use it.
 The Azure CLI task supplies the connection IDs; `AzurePipelinesCredential`
 uses the job token to renew assertions only in that task.
-On the `caldova-practice` environment add an exclusive lock. Set
-`CALDOVA_APPROVERS` to an independent reviewer or group. The lock covers
+On the `caldova-practice` **environment**, add an approval check for the
+Dev operator and an exclusive lock. The approval pauses the `Release`
+stage before Test. The manual `Baseline` stage doesn't use this environment.
+Set `CALDOVA_APPROVERS` to an independent reviewer or group that doesn't
+include the Dev operator. The lock covers
 the release stage, including its server-side manual validation. Ensure
 hosted job time limits allow the Spark runs. Restrict who can edit checks,
 queue runs and override variables.
@@ -288,6 +298,7 @@ passed and releases are still disabled. [Run the change](RUNBOOK.md).
 [rules]: https://learn.microsoft.com/fabric/cicd/deployment-pipelines/create-rules
 [git]: https://learn.microsoft.com/fabric/cicd/git-integration/git-automation
 [credentials]: https://learn.microsoft.com/rest/api/fabric/core/git/update-my-git-credentials
+[status]: https://learn.microsoft.com/rest/api/fabric/core/git/get-status
 [query]: https://learn.microsoft.com/rest/api/power-bi/datasets/execute-queries-in-group
 [oidc]: https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect
 

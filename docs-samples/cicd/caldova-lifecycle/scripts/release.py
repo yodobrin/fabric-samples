@@ -145,23 +145,13 @@ class Client:
                     f"Job {job_id}: {status} ({error.get('errorCode', 'see job history')})")
 
 
-def sync_dev(client, workspace, commit):
-    git = f"workspaces/{workspace}/git/"
-    status = client.call(git + "status", result=True)
+def verify_dev(client, workspace, commit):
+    status = client.call(f"workspaces/{workspace}/git/status", result=True)
     require(status["remoteCommitHash"] == commit, "Remote moved. Review the newer run.")
-    require(status["workspaceHead"], "Finish the initial Dev import first.")
-    for change in status["changes"]:
-        require(change.get("workspaceChange", "None") == "None" and
-                change.get("conflictType", "None") == "None" and
-                change.get("remoteChange") in ("Added", "Modified"),
-                "Dev contains local changes, removals or conflicts. Review in Fabric.")
-    if status["workspaceHead"] != commit:
-        client.call(git + "updateFromGit", {
-            "workspaceHead": status["workspaceHead"], "remoteCommitHash": commit,
-        })
-        status = client.call(git + "status", result=True)
-    require(status["workspaceHead"] == status["remoteCommitHash"] == commit
-            and not status["changes"], "Dev did not synchronize cleanly.")
+    require(status["workspaceHead"] == commit,
+            "Dev isn't at the reviewed commit. Have the operator review and Update from Git in Dev.")
+    require(status["changes"] == [], "Dev isn't clean. Review changes in Fabric before releasing.")
+    print(f"Dev and the remote branch match {commit} with no pending changes.", flush=True)
 
 
 def inventory(client, pipeline, stage):
@@ -241,9 +231,7 @@ def stages_for(client, pipeline, workspaces):
 
 def baseline_check(client, pipeline, workspaces, head):
     stages = stages_for(client, pipeline, workspaces)
-    status = client.call(f"workspaces/{workspaces[0]}/git/status", result=True)
-    require(status["workspaceHead"] == status["remoteCommitHash"] == head and not status["changes"],
-            "Use the clean baseline currently synced to Dev.")
+    verify_dev(client, workspaces[0], head)
     previous = None
     for stage in stages:
         items = inventory(client, pipeline, stage)
@@ -262,9 +250,7 @@ def promote(client, pipeline, workspaces, manifest, production, receipt):
     after = inventory(client, pipeline, target)
     body = deployment(source, target, before, after, manifest)
     if not production:
-        sync_dev(client, source["workspaceId"], manifest["commit"])
-        before = inventory(client, pipeline, source)
-        body = deployment(source, target, before, after, manifest)
+        verify_dev(client, source["workspaceId"], manifest["commit"])
     else:
         require(receipt["manifest"] == manifest and receipt["pipeline"] == pipeline and
                 receipt["workspaces"] == workspaces and receipt["tested"] == stamp(before),
@@ -275,6 +261,8 @@ def promote(client, pipeline, workspaces, manifest, production, receipt):
     print(f"Promoting to {target['displayName']}: {manifest['items']}", flush=True)
     operation = client.call(pipeline + "/deploy", body)
     require(operation.get("status") == "Succeeded", "Deployment did not succeed.")
+    if not production:
+        verify_dev(client, source["workspaceId"], manifest["commit"])
     current = inventory(client, pipeline, target)
     require(all(current[k]["itemId"] == after[k]["itemId"] for k in REQUIRED),
             "Target items changed identity. Check the baseline.")

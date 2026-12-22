@@ -1,6 +1,6 @@
 ---
 title: Validate the Caldova tutorial on Windows with Copilot
-date: 2026-12-20
+date: 2026-12-22
 status: preview
 tags: [fabric, cicd, windows, validation]
 ---
@@ -101,8 +101,10 @@ the report visuals, the hosted pipeline or a Windows hosted runner.
 3. Follow [RUNBOOK.md](RUNBOOK.md) and the [change exercise](examples/README.md).
    Have the operator branch out with the Deployment Plan. Verify feature
    isolation and the new card. Check the five-file PR. Get explicit
-   approval before enabling releases and merging: this starts deployment
-   to Test. Confirm Test shows two ongoing and one aged while practice
+   approval before enabling releases and merging. Confirm the run pauses
+   before Test. Have the operator check the manifest, sync Dev to the merge
+   and approve the Test handoff. Check the runner's Git status result.
+   Confirm Test shows two ongoing and one aged while practice
    Production still has no aging card.
 4. Stop for an independent reviewer. Never approve your own run. If approved,
    verify the Production cards match Test and check stage-local sources.
