@@ -12,7 +12,8 @@ isolation. After review, use GitHub Actions or Azure Pipelines to call a
 Fabric deployment pipeline and promote only the changed items.
 
 **You need a Microsoft Fabric account and access to a capacity.** Sign in
-to [Fabric](https://app.fabric.microsoft.com/) in your practice tenant.
+to [Fabric](https://app.fabric.microsoft.com/home?experience=fabric-developer)
+in your practice tenant.
 Your first goal is to open `Caldova_Drug_Recall_Overview` in Dev.
 On the **Recall Overview** page, look for four total recalls, three
 ongoing recalls, and no aging card.

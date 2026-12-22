@@ -7,7 +7,7 @@ tags: [fabric, git, terraform, deployment-pipelines]
 
 # Set up the Caldova sample
 
-Sign in to [Microsoft Fabric](https://app.fabric.microsoft.com/) with
+Sign in to [Microsoft Fabric](https://app.fabric.microsoft.com/home?experience=fabric-developer) with
 your Fabric account. Confirm you're in the practice tenant and can create
 workspaces on the intended capacity, use Git integration and create a
 deployment pipeline. Use only disposable workspaces. The sample replaces
@@ -100,9 +100,11 @@ request. Don't run the manual baseline check until all three reports work.
    `workspace/` against the items in Dev. Include the `baseline` plan, but
    don't count the SQL analytics endpoints Fabric creates for the lakehouses.
    The report, model, and full plan are still in `templates/presentation/`.
-3. Refresh **Source control**. Compare the last synced commit with the tip
-   of `dev`. Check **Updates** for incoming changes and **Changes** for
-   local edits. The commits can match even when an item is **Uncommitted**.
+3. Reopen Dev and select **Source control** > **Refresh**. Check that the
+   last synced commit matches the tip of `dev`, **Changes** and **Updates**
+   are empty, and `Caldova_Gold` shows **Synced**. Don't rely on the
+   initial status. If the Warehouse shows **Uncommitted**, follow the
+   [Warehouse checks](#if-the-warehouse-is-uncommitted-after-import).
 4. Open `VL_Caldova` and select **Focus on Active**. In a new workspace,
    expect **Default** to be active. Check that `ingest_window_start` is
    `2024-10-01`. The `dev` value set uses the same date.
@@ -110,8 +112,7 @@ request. Don't run the manual baseline check until all three reports work.
 ### If the Warehouse is uncommitted after import
 
 If Dev is clean, go to the [schema check](#check-the-warehouse-before-loading-data).
-Otherwise, check for a limitation we observed during the first sync:
-`Caldova_Gold` can show **Uncommitted** even if nobody edited it. The
+Otherwise, check the project file as well as the table SQL. The
 [release runner][runner] stops on any pending change, even if the commits match.
 
 1. In **Source control** > **Changes**, select **Review changes**. Select
@@ -125,10 +126,10 @@ Otherwise, check for a limitation we observed during the first sync:
    </ItemGroup>
    ```
 
-2. Compare the project and [publishprofile.xml][xml] on `dev` with the
+2. Compare the project and [publishprofile.xml][xml] on your branch with the
    same sample revision you imported. If your initial copy omitted the
    profile or its reference, restore the missing content through a reviewed
-   pull request. After the merge, update Dev from Git. Review any conflicts
+   pull request. After the merge, update the workspace from Git. Review conflicts
    or unrelated edits with the workspace owner. Don't overwrite them.
 3. If both files match the sample in Git, keep them intact. The profile
    controls [Warehouse deployment settings][profile]. Don't commit the
@@ -140,9 +141,18 @@ Otherwise, check for a limitation we observed during the first sync:
    **Deployment rules** in the Warehouse. **Deployment scripts** is a
    different setting.
 
-**Resume** at the schema check only when Dev matches the latest `dev`
-commit and both **Changes** and **Updates** are empty. Until then, don't
-run notebooks, merge the report setup, or start a release.
+**Resume** only when the workspace matches its branch and **Changes** and
+**Updates** are empty. In Dev, continue with the schema check. In a feature
+workspace, return to the runbook. Until then, don't start another job,
+merge changes, or run a release.
+
+**Why keep the profile?** In a separate empty workspace, all 14 items
+stayed **Synced** after refresh when we used a Fabric-generated Warehouse
+project without the profile or its reference. The table SQL was unchanged.
+That test checked Git sync, not whether deployments retained the same
+data-loss and table rebuild protections. Don't remove either part from
+the sample to clear the status. A standard **Branch out** from the original
+project also showed the missing reference after refresh.
 
 ### Check the Warehouse before loading data
 

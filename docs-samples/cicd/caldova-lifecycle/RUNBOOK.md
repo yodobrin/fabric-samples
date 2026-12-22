@@ -23,6 +23,10 @@ still need validation.
    Deployment Plan. Inspect Bronze, Silver, Warehouse bootstrap, Gold and
    validation results before using the model. The plan orders dependencies;
    it doesn't rewrite a literal Dev SQL connection. Keep the Dev window.
+   In the new workspace, select **Source control** > **Refresh** before
+   editing. Check that **Changes** and **Updates** are empty. If `Caldova_Gold`
+   shows **Uncommitted**, stop and [check the Warehouse project](SETUP.md#if-the-warehouse-is-uncommitted-after-import).
+   Don't include a Warehouse change in the report pull request.
 2. [Apply the supplied change](examples/README.md). Push only the five files.
    Update the feature workspace, not Dev. If its model still targets Dev,
    edit `DatabaseQuery` in the **feature workspace only** to use its local
