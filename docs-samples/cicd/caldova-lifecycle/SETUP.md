@@ -109,21 +109,40 @@ request. Don't run the manual baseline check until all three reports work.
 
 ### If the Warehouse is uncommitted after import
 
-In **Source control** > **Changes**, select **Review changes**. Select
-`Caldova_Gold` and compare **Last sync vs. workspace**. For example, the
-workspace copy of `Caldova_Gold.sqlproj` might lack the `ItemGroup` that
-references `publishprofile.xml`. That difference concerns [deployment
-settings][profile], not the table columns. Check both the [project][project]
-and its [profile][xml] in Git. If the Warehouse exposes **Settings** >
-**Deployment rules**, compare the rules with the profile. **Deployment
-scripts** aren't deployment rules.
+If Dev is clean, go to the [schema check](#check-the-warehouse-before-loading-data).
+Otherwise, check for a limitation we observed during the first sync:
+`Caldova_Gold` can show **Uncommitted** even if nobody edited it. The
+[release runner][runner] stops on any pending change, even if the commits match.
 
-You can inspect the schema below, but a matching table doesn't clear the
-Git change. Don't commit, undo, or delete the profile to force a match.
-If the change persists, capture the synced commit and comparison for the
-workspace owner or Fabric support. Resume setup only when **Changes** and
-**Updates** are empty and Dev matches `dev`. The [runner][runner] checks
-both conditions.
+1. In **Source control** > **Changes**, select **Review changes**. Select
+   `Caldova_Gold` and compare **Last sync vs. workspace**. Look for this
+   block in the Git copy of [Caldova_Gold.sqlproj][project] but not in the
+   workspace copy:
+
+   ```xml
+   <ItemGroup>
+     <None Include="publishprofile.xml" />
+   </ItemGroup>
+   ```
+
+2. Compare the project and [publishprofile.xml][xml] on `dev` with the
+   same sample revision you imported. If your initial copy omitted the
+   profile or its reference, restore the missing content through a reviewed
+   pull request. After the merge, update Dev from Git. Review any conflicts
+   or unrelated edits with the workspace owner. Don't overwrite them.
+3. If both files match the sample in Git, keep them intact. The profile
+   controls [Warehouse deployment settings][profile]. Don't commit the
+   removal or select **Undo** to clear the status. You can run the read-only
+   query below, but a matching table doesn't clear the Git change.
+4. Refresh **Source control**. If the reference still differs, stop and
+   [contact Fabric support][support] through your organization. Include the synced
+   commit ID, the comparison, and whether you can open **Settings** >
+   **Deployment rules** in the Warehouse. **Deployment scripts** is a
+   different setting.
+
+**Resume** at the schema check only when Dev matches the latest `dev`
+commit and both **Changes** and **Updates** are empty. Until then, don't
+run notebooks, merge the report setup, or start a release.
 
 ### Check the Warehouse before loading data
 
@@ -138,9 +157,9 @@ ORDER BY ORDINAL_POSITION;
 
 Compare the seven columns with the [table definition][table]. If they match,
 skip `NB_Bootstrap_Warehouse`. The Git project already defines the table.
-If the table is missing, confirm you can view the schema, run the notebook
-once, and check again. It creates a missing table but doesn't repair an
-existing one. If the columns differ or the query fails, stop. A capacity
+If the table is missing, confirm you can view the schema and Dev is clean.
+Run the notebook once and check again. It creates a missing table but
+doesn't repair an existing one. If the columns differ or the query fails, stop. A capacity
 error such as `24801` doesn't mean the table is missing.
 
 Don't start the data pipeline yet. Its last activity refreshes the model
@@ -341,6 +360,7 @@ passed and releases are still disabled. [Run the change](RUNBOOK.md).
 [xml]: workspace/Caldova_Gold.Warehouse/publishprofile.xml
 [runner]: scripts/release.py
 [profile]: https://learn.microsoft.com/fabric/data-warehouse/deployment-configurations
+[support]: https://learn.microsoft.com/power-bi/support/create-support-ticket#create-a-support-ticket
 [binding]: https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process
 [rules]: https://learn.microsoft.com/fabric/cicd/deployment-pipelines/create-rules
 [git]: https://learn.microsoft.com/fabric/cicd/git-integration/git-automation
