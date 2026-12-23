@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
+import yaml
+
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/check-prerequisites.sh"
 
@@ -37,6 +39,30 @@ class PrerequisiteTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("Terraform", result.stderr)
         self.assertIn("Azure CLI", result.stderr)
+
+    def test_azure_release_requires_a_production_approver(self):
+        pipeline = yaml.safe_load((SCRIPT.parents[1] / "azure-pipelines.yml").read_text())
+        checks = pipeline["stages"][0]["jobs"][0]["steps"]
+        validate = next(step["bash"] for step in checks if "bash" in step)
+        offline = 'pip() { :; }\npython() { echo "$@"; }\n' + validate
+        env = {
+            "PATH": str(self.bin), "BUILD_SOURCEBRANCH": "refs/heads/dev",
+            "BUILD_REASON": "IndividualCI", "CALDOVA_ENABLED": "true", "CALDOVA_BASE": "base",
+        }
+
+        def run(**settings):
+            return subprocess.run(
+                ["/bin/bash", "-c", offline], env={**env, **settings},
+                text=True, capture_output=True,
+            )
+
+        for settings in ({}, {"CALDOVA_APPROVERS": " , "}):
+            result = run(**settings)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("CALDOVA_APPROVERS", result.stderr)
+        self.assertIn("--release --base base", run(CALDOVA_APPROVERS="reviewers").stdout)
+        self.assertEqual(run(CALDOVA_ENABLED="false").returncode, 0)
+        self.assertEqual(run(BUILD_REASON="PullRequest").returncode, 0)
 
     def test_java_home_takes_precedence_and_reports_other_failures(self):
         self.tool("git", "git version 2.29.0")

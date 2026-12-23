@@ -29,6 +29,10 @@ stages:
               if [ "$BUILD_REASON" = PullRequest ]; then
                 python scripts/ci.py --base HEAD^1
               elif [ "$BUILD_REASON" != Manual ] && [ "$BUILD_SOURCEBRANCH" = refs/heads/dev ] && [ "${CALDOVA_ENABLED:-}" = true ]; then
+                if [[ ! "${CALDOVA_APPROVERS:-}" =~ [^[:space:],] ]]; then
+                  echo "Set CALDOVA_APPROVERS to the independent Production approver before release." >&2
+                  exit 1
+                fi
                 python scripts/ci.py --release --base "$CALDOVA_BASE"
               else
                 python scripts/ci.py
@@ -77,7 +81,10 @@ stages:
                 notifyUsers: $(CALDOVA_APPROVERS)
                 approvers: $(CALDOVA_APPROVERS)
                 allowApproversToApproveTheirOwnRuns: false
-                instructions: Check the tested receipt and both cards in Test. Reject if Test changed.
+                instructions: >-
+                  Confirm the analyst verified two ongoing recalls and one aged recall
+                  in Test for this run. Reject if the receipt differs, Test changed,
+                  or the analyst hasn't confirmed the results.
                 onTimeout: reject
         - job: Production
           timeoutInMinutes: 100

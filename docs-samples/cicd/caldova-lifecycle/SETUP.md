@@ -1,6 +1,6 @@
 ---
 title: Set up the Caldova sample
-date: 2026-12-22
+date: 2026-12-23
 status: preview
 tags: [fabric, git, terraform, deployment-pipelines]
 ---
@@ -36,6 +36,19 @@ independent pull request review and a passing check:
 
 Review workflow and script edits as code.
 
+### Assign the review responsibilities
+
+Use existing accounts. The team lead reviews the pull request and its
+checks. The Dev operator syncs Dev, checks the Warehouse and deployment
+history, and authorizes Test. The analyst needs access to view the Test
+report. The project manager needs permission to act on the Production
+approval. Both need to read the run and download its artifacts. Neither
+needs Fabric deployment pipeline Admin for this review.
+
+Keep the project manager separate from the Dev operator and the person
+who merges the change. The merge starts the run. If you don't have an
+independent approver, stop before enabling releases.
+
 ### Check Azure DevOps access before setup
 
 If you use Azure Repos, being able to clone the repository doesn't mean
@@ -63,8 +76,6 @@ permission comes with Azure DevOps project administration.
 
 With setup complete, a developer needs repository read access, permission
 to create and push a branch, contribute to pull requests and view builds.
-The pipeline owner can enable the release after review. Keep the Dev
-operator and independent production reviewer separate.
 
 ### Prepare your tools
 
@@ -306,7 +317,7 @@ Create environments
 Set the Dev operator as a required reviewer on `caldova-test`. This pauses
 the Test job for the operator to sync Dev. The manual baseline job uses
 the same environment, so it also needs operator approval.
-Require an independent reviewer on `caldova-production` and prevent
+Require the project manager as reviewer on `caldova-production` and prevent
 self-review. Don't include the Dev operator among production reviewers.
 Use a GitHub plan that supports these protections in private repositories.
 Have the app owner configure [OIDC][oidc] for each environment subject.
@@ -322,19 +333,16 @@ that changes `workspace/` triggers it. Azure Pipelines can check the
 environment and service connection before it evaluates stage conditions,
 even with `CALDOVA_ENABLED=false`.
 
-Follow the
-[manual workload identity setup][ado-federation] for an Azure Resource
+Use the [Azure DevOps Terraform configuration](infra/terraform/azure-devops/README.md)
+to prepare both resources and their checks. If your team manages them
+manually, follow the steps below instead. Don't provision them twice.
+
+**Manual alternative:** Follow the
+[workload identity setup][ado-federation] for an Azure Resource
 Manager service connection named `caldova-practice`. Use an authorized
 subscription, `runner_tenant_id` and `runner_client_id`. Don't let Azure
 DevOps register another app. Have the app owner add a federated credential
 to the release app using the draft connection's issuer and subject.
-
-The Azure CLI task selects the subscription before it calls Fabric.
-Have an Azure role administrator give the service principal read access
-at the narrowest approved scope, such as **Reader** on a dedicated practice
-resource group in that subscription. Terraform doesn't grant Azure roles.
-Verify and save the connection. If verification fails, check the scope
-with the administrator rather than granting subscription-wide write access.
 
 Restrict it to this pipeline and enforce a protected `refs/heads/dev`
 branch control check on the connection itself. PR builds must not use it.
@@ -344,11 +352,21 @@ Create a separate **environment** named `caldova-practice`. Authorize this
 pipeline to use it. Add an approval check for the
 Dev operator and an exclusive lock. The approval pauses the `Release`
 stage before Test. The manual `Baseline` stage doesn't use this environment.
-Set `CALDOVA_APPROVERS` to an independent reviewer or group that doesn't
-include the Dev operator. The lock covers
-the release stage, including its server-side manual validation. Ensure
-hosted job time limits allow the Spark runs. Restrict who can edit checks,
-queue runs and override variables.
+The lock covers the release stage, including its manual validation.
+
+**For either setup:** The Azure CLI task selects the subscription before
+it calls Fabric. Have an Azure role administrator grant the service principal
+read access at the narrowest approved scope, such as **Reader** on a dedicated
+practice resource group. Terraform doesn't grant Azure roles. Verify the
+connection. If verification fails, check the scope with the administrator
+rather than granting subscription-wide write access.
+
+Set `CALDOVA_APPROVERS` on the pipeline to the project manager's existing
+Azure DevOps account or an authorized group. Exclude the Dev operator and
+the person who starts the run. Don't allow queue-time overrides. The
+`Review` job uses [manual validation][validation] for Production, not the
+Dev operator's environment check. Confirm the pipeline has enough hosted
+job time for Spark and restrict who can edit the pipeline and its checks.
 
 If you're setting up Dev, return to [the initial import](#import-the-base-items-once).
 
@@ -382,6 +400,7 @@ passed and releases are still disabled. [Run the change](RUNBOOK.md).
 [policies]: https://learn.microsoft.com/azure/devops/repos/git/branch-policies?view=azure-devops
 [permissions]: https://learn.microsoft.com/azure/devops/pipelines/policies/permissions?view=azure-devops
 [checks]: https://learn.microsoft.com/azure/devops/pipelines/process/approvals?view=azure-devops
+[validation]: https://learn.microsoft.com/azure/devops/pipelines/tasks/reference/manual-validation-v1
 
 ---
 > 🤖 *Co-edited with AI (GitHub Copilot CLI)*

@@ -1,6 +1,6 @@
 ---
 title: Release the Caldova report change
-date: 2026-12-22
+date: 2026-12-23
 status: preview
 tags: [fabric, git, deployment-pipelines]
 ---
@@ -35,9 +35,11 @@ still need validation.
 3. Open a PR from `feature/aged-recalls` to `dev`. Verify that the hosted
    checks list the five expected items and show `aged=2` for `Default/dev`
    and `aged=1` for `test/prod`. Confirm the Dev connection hasn't changed.
-   After the checks pass and a reviewer approves, have the workflow or
-   pipeline owner set `CALDOVA_ENABLED` to `true` before the authorized
-   merger completes the PR. Keep `CALDOVA_BASE` pinned to the baseline.
+   Have the team lead compare the five items and both counts with the
+   proposed change. After the checks pass and the lead approves, have the
+   owner verify `CALDOVA_BASE` and the Production approver (`CALDOVA_APPROVERS`
+   in Azure Pipelines) before setting `CALDOVA_ENABLED` to `true`. Have
+   someone other than the project manager merge the PR.
 
 ## 2. Decide whether to promote
 
@@ -71,9 +73,22 @@ model and saves `test-receipt.json` with the selection, deployment evidence,
 job IDs and results. The runner doesn't use `fabric-cicd` to call the
 deployment pipeline.
 
-**Before approval**, match the receipt to the reviewed SHA. Open Test and
-check **Ongoing Recalls = 2** and **Ongoing 90+ Days = 1**. Verify that
-Production still shows the baseline. Reject if anything changed in Test.
+**Dev operator:** Compare the receipt with the Test Warehouse totals and
+deployment history. Confirm Production still shows the original report.
+Share the run link and results with the analyst and project manager.
+
+**Analyst:** Match the receipt to the merge commit. Open the unfiltered
+Test report. Confirm **Ongoing Recalls = 2** and **Ongoing 90+ Days = 1**.
+The Test window excludes the October recall. Share the run link and your
+results with the project manager.
+
+**Project manager:** Compare the analyst's results with the receipt for
+that run. Reject the release if confirmation is missing, the results differ,
+or Test changed. Otherwise, in Azure Pipelines, open `Review` in the same
+run and select **Resume**. After 24 hours the task rejects a pending request.
+In GitHub Actions, select **Review deployments**,
+choose only `caldova-production`, and select **Approve and deploy**.
+
 After approval the runner checks Test again, uses **Test** item IDs for the
 same five items, and repeats processing and checks in practice Production.
 Open the Production report and verify the same cards.

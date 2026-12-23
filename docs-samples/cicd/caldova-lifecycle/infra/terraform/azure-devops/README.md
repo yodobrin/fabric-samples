@@ -1,0 +1,79 @@
+---
+title: Prepare the Caldova Azure Pipelines connection and environment
+date: 2026-12-23
+status: preview
+tags: [fabric, terraform, azure-devops]
+---
+
+# Prepare the Caldova Azure Pipelines connection and environment
+
+Use this configuration only for Azure Repos. It has its own state, separate
+from the [Fabric setup](../README.md). It uses your existing release app
+and pipeline. It doesn't create users, grant Azure roles, set pipeline
+variables, or start a release. The provider tests use mocks, not a live project.
+
+## Prepare the inputs
+
+1. Save the pipeline from `azure-pipelines.yml` on protected `dev` without
+   running it. Don't enable releases. Use a private practice
+   project. Stop if it already has a `caldova-practice` environment or service
+   connection, or if the app already has a credential with that name.
+2. Sign in with Azure CLI in the practice tenant. Use an account that can
+   manage the app's federated credentials and create and administer the
+   [Azure DevOps resources](../../../SETUP.md#check-azure-devops-access-before-setup).
+   If different people manage these resources, use the manual setup instead.
+3. In `infra/terraform/azure-devops`, copy `terraform.tfvars.example` to
+   `terraform.tfvars`. Keep that file, plans and state private. Enter:
+
+   - `organization` and `project`: the Azure DevOps organization and project names.
+   - `pipeline_id`: the numeric `definitionId` in the saved pipeline's URL,
+     not a run ID or the Fabric deployment pipeline ID.
+   - `dev_operator`: the existing Azure DevOps principal name of the person
+     who updates Dev from Git. This person authorizes Test, not Production.
+   - `runner_tenant_id` and `runner_client_id`: the Fabric setup outputs.
+     For an external app, ask its owner for the client ID.
+   - `subscription_id` and `subscription_name`: the approved Azure
+     subscription in the practice tenant, not the Fabric capacity.
+
+## Review the resources
+
+From this directory, use Terraform 1.8 or later (below 2.0). For local
+validation without signing in or supplying inputs, run only the first
+three commands **before** creating `terraform.tfvars`.
+
+```console
+terraform init
+terraform validate
+terraform test
+terraform plan -out=ado.tfplan
+terraform show ado.tfplan
+```
+
+For a new setup, expect only additions. Check the project, app, operator,
+subscription, and numeric pipeline ID. Review both resources named
+`caldova-practice`:
+
+- The service connection uses workload identity federation with the existing
+  app. Terraform uses the connection's issuer and subject. Branch control
+  requires protected `refs/heads/dev` and rejects unknown protection status.
+- The environment requires the Dev operator's approval and an exclusive
+  lock. The operator can approve their own Test handoff. The separate
+  `Review` job prevents self-approval for Production.
+- Each authorization names only the saved pipeline. Never enable open access.
+
+After approval, run `terraform apply ado.tfplan`. It applies the saved plan
+without another prompt. Verify the checks and restricted pipeline permissions
+on both resources in Azure DevOps. If anything is missing or open to all
+pipelines, stop. Return to [Azure Pipelines setup](../../../SETUP.md#azure-pipelines)
+and complete **For either setup**, including connection verification and
+`CALDOVA_APPROVERS`. Keep releases disabled.
+
+## Clean up
+
+Disable releases and wait for all runs to finish. From this directory,
+review `terraform plan -destroy`. Confirm it targets only this configuration's
+resources before running `terraform destroy`. Remove any separate Azure grants
+and return to [Fabric cleanup](../README.md#clean-up).
+
+---
+> 🤖 *Co-edited with AI (GitHub Copilot CLI)*

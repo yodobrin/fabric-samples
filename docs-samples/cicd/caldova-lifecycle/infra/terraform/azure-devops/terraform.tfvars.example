@@ -1,0 +1,8 @@
+organization      = ""
+project           = ""
+pipeline_id       = 0
+dev_operator      = ""
+runner_tenant_id  = ""
+runner_client_id  = ""
+subscription_id   = ""
+subscription_name = ""

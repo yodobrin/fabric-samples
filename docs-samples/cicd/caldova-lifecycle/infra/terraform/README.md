@@ -1,6 +1,6 @@
 ---
 title: Prepare the Caldova practice workspaces
-date: 2026-12-22
+date: 2026-12-23
 status: preview
 tags: [fabric, terraform, cicd, entra]
 ---
@@ -115,13 +115,17 @@ the new service principal. Don't start over or reuse the original plan.
 
 ## Connect only Dev to Git
 
+For Azure Pipelines, use the separate [Azure DevOps setup](azure-devops/README.md)
+before the first setup merge. Skip it for GitHub Actions.
 Return to the private repository root and [build Dev][build].
 Keep releases disabled. [Runner setup][runner] covers federation,
 tenant settings, connections, and Azure permissions.
 
 ## Clean up
 
-For cleanup, disable releases, remove the hosted service connection or
+Disable releases and wait for all runs to finish. If you used the
+[Azure DevOps configuration](azure-devops/README.md#clean-up), destroy
+its resources first. Remove any manually configured service connection or
 federated credentials and disconnect Git in Dev. Review the output of
 `terraform plan -destroy` before `terraform destroy`. This removes the
 workspaces and their contents, the pipeline, grants and any identity
