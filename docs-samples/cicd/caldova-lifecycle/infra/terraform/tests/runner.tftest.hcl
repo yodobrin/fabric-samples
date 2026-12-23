@@ -41,6 +41,7 @@ run "github_connection" {
     condition = (
       fabric_workspace_git.dev[0].git_provider_details.owner_name == var.dev_git.owner &&
       fabric_workspace_git.dev[0].git_provider_details.git_provider_type == "GitHub" &&
+      fabric_workspace_git.dev[0].options.allow_override_items &&
       fabric_workspace_git.dev[0].git_credentials.source == "ConfiguredConnection" &&
       fabric_workspace_git.dev[0].git_credentials.connection_id == var.dev_git.connection_id
     )
@@ -70,6 +71,7 @@ run "dev_import" {
       length(fabric_workspace_git.dev) == 1 &&
       fabric_workspace_git.dev[0].workspace_id == fabric_workspace.practice["Dev"].id &&
       fabric_workspace_git.dev[0].initialization_strategy == "PreferRemote" &&
+      fabric_workspace_git.dev[0].options.allow_override_items &&
       fabric_workspace_git.dev[0].git_provider_details.branch_name == "dev" &&
       fabric_workspace_git.dev[0].git_provider_details.directory_name == "/workspace" &&
       fabric_workspace_git.dev[0].git_provider_details.project_name == var.dev_git.project &&

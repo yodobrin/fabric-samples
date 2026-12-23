@@ -28,12 +28,21 @@ still need validation.
    In the new workspace, select **Source control** > **Refresh** before
    editing. Check that **Changes** and **Updates** are empty. If `Caldova_Gold`
    shows **Uncommitted**, stop and [check the Warehouse project](SETUP.md#if-the-warehouse-is-uncommitted-after-import).
-   Don't include a Warehouse change in the report pull request.
+   Don't include an unexpected project or publish profile change in the
+   pull request. The exercise changes the table SQL intentionally.
 2. [Apply the supplied change](examples/README.md). Push only the five files.
-   Update the feature workspace, not Dev. If its model still targets Dev,
-   edit `DatabaseQuery` in the **feature workspace only** to use its local
-   Warehouse and configure its connection. Don't commit this local binding.
-   Verify the feature report after the load: three ongoing, two aged.
+   Update the feature workspace, not Dev. In **Lineage view**, verify the
+   report uses the local model. Check `DatabaseQuery` in that model. If it
+   still targets Dev, change the SQL hostname and Warehouse ID in the
+   **feature workspace only**. Don't commit this local binding.
+   Configure the connection and reopen **Gateway and cloud connections**.
+   Match both server and database to the feature Warehouse. If either
+   differs or is unknown, stop before running the pipeline, refreshing
+   the model, or using any report counts. The two workspaces can show
+   the same totals even when the source is wrong.
+   After verification, run `NB_Bootstrap_Warehouse`, then
+   `PL_Orchestrate_Recall_Medallion` and `NB_Validate_Environment` in
+   `gate` mode. Verify the feature report: three ongoing, two aged.
 3. Open a PR from `feature/aged-recalls` to `dev`. Verify that the hosted
    checks list the five expected items and show `aged=2` for `Default/dev`
    and `aged=1` for `test/prod`. Confirm the Dev connection hasn't changed.

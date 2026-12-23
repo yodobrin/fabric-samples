@@ -86,15 +86,19 @@ PowerShell 7.2 or later. The hosted jobs install the test dependencies.
 
 ### Provision the workspaces
 
+Before you plan, confirm that the practice group can use Fabric Git
+integration and deployment plans. For GitHub, check that the tenant
+also allows syncing with GitHub repositories. You'll need permission
+to create a separate workspace for branch-out.
+
 Follow [Terraform setup](infra/terraform/README.md), starting with local
 validation. Before you plan, set `dev_git` to your private repository or
 `null` for manual setup. Review the plan for three workspaces on your
 existing capacity, a deployment pipeline and a dedicated release identity.
-By default, Terraform also connects only Dev and imports the base items.
+The example also requests an initial Git sync. Approve that connection
+only when the same plan creates Dev. Verify the import before continuing.
 After approved provisioning, check the assignments and save the Terraform
-outputs privately. Return to the private repository root. Confirm that
-the practice group can use Git integration and deployment plans. You also
-need a separate workspace for branch-out.
+outputs privately. Return to the private repository root.
 
 For Azure Repos, have the resource owners complete the
 [Azure Pipelines setup](#azure-pipelines) before merging the setup pull

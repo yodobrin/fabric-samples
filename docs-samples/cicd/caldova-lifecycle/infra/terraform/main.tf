@@ -155,6 +155,10 @@ resource "fabric_workspace_git" "dev" {
   count                   = var.dev_git == null ? 0 : 1
   workspace_id            = fabric_workspace.practice["Dev"].id
   initialization_strategy = "PreferRemote"
+  # The populated branch supplies the initial contents of a new, empty Dev.
+  options = {
+    allow_override_items = true
+  }
   git_provider_details = {
     git_provider_type = var.dev_git.provider
     organization_name = var.dev_git.organization

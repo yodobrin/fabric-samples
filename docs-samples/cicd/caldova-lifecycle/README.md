@@ -26,7 +26,8 @@ replaces tables, even in the practice workspace named Production.
 
 - **First time?** [Set up the practice environment](SETUP.md).
   [Terraform](infra/terraform/README.md#choose-how-to-connect-dev)
-  connects Dev to the protected `dev` branch and imports `/workspace`.
+  requests an initial sync of `/workspace` from the protected `dev`
+  branch into a new Dev workspace. Verify all 14 items, including `baseline`.
   To connect manually in Fabric instead, set `dev_git = null` before
   provisioning. Verify the original report in Dev, Test and practice Production.
 - **Baseline verified?** [Run the change](RUNBOOK.md). Branch out with a

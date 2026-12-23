@@ -21,8 +21,8 @@ Microsoft Entra ID and creates its service principal. This is the identity
 the hosted release job uses, not your personal sign-in. Use a separate
 installation for each practice repository.
 
-The supplied configuration connects only Dev to Git and imports the
-initial definitions. Test and Production stay empty. Terraform doesn't
+The example asks Terraform to connect only Dev to Git and start the
+initial import. Test and Production stay empty. Terraform doesn't
 create a capacity or repository, load data, deploy between stages, or
 create a client secret.
 
@@ -51,10 +51,26 @@ but confirm eligibility, quota and expiry before relying on a trial.
 This Terraform setup hasn't been proven on a trial. Fabric grants the
 creator Admin access to the workspaces and pipeline.
 
-For Terraform-managed Git, check that you can read the private repository.
-The sign-in app needs the delegated `Workspace.GitUpdate.All` scope for
-[Update from Git](https://learn.microsoft.com/rest/api/fabric/core/git/update-from-git).
-This permission is for the operator's sign-in, not the release identity.
+Before planning, check that your tenant allows your group to use Git
+integration and, for GitHub, to sync with GitHub repositories. Verify
+that you can read the private repository and use the selected connection.
+For Terraform-managed Git, the operator's sign-in app needs these
+delegated Fabric permissions:
+
+- `Workspace.ReadWrite.All` to [connect][connect] and [initialize][initialize].
+- `Workspace.GitUpdate.All` to [update from Git][update]. The example
+  permissions in the Azure CLI guide aren't a complete list for this sample.
+
+If you use the provider's [user app registration][auth], open that
+registration in Microsoft Entra ID. Under **API permissions**, select
+**Add a permission** > **Power BI Service** > **Delegated permissions**.
+Add the missing scopes and get consent as required by your tenant. Follow
+the guide to expose the API, authorize Azure CLI, and sign in to the
+practice tenant with the registration's application ID URI and `/.default`.
+If your organization manages this sign-in, ask the owner to verify the
+scopes. Don't grant them to **Caldova Practice Release**. If you can use
+Git in the Fabric portal but not through the API, choose manual setup
+before applying.
 
 Your account also needs permission to create and own an [app registration][app]
 and [service principal][sp]. Use the same operator for subsequent runs:
@@ -96,9 +112,18 @@ dev_git = {
 ```
 
 On creation, [the provider][workspace-git] connects the new Dev workspace
-to `dev` at `/workspace` and initializes it with `PreferRemote`. Fabric
-imports the definitions from Git. Terraform doesn't sync subsequent commits
-or configure the release identity's Git credentials.
+to `dev` at `/workspace` and initializes it with `PreferRemote`. For an
+empty Dev and a populated branch, the expected action is **Update from Git**.
+The example sets `allow_override_items = true` to accept incoming items.
+It doesn't check whether Dev is empty. Only approve this for a new Dev.
+
+The provider requests an ordinary sync, not a deployment plan run.
+The [API][update] requires `beta=true` to pass a plan for execution.
+[Provider 1.16.0][provider-source] doesn't request that option. This
+doesn't establish whether the initial sync imports the `baseline` plan
+definition. Verify it with the other items before proceeding. Terraform
+doesn't sync subsequent commits or configure the release identity's Git
+credentials.
 
 **Manual:** Replace the entire `dev_git` block with `dev_git = null`.
 Terraform still provisions the workspaces, pipeline, roles and optional
@@ -119,9 +144,10 @@ terraform show practice.tfplan
 Check the tenant, active capacity, operator and names. A new installation
 only adds resources. For Terraform-managed Git, expect one
 `fabric_workspace_git.dev[0]` for Dev. Verify the private repository,
-branch, folder and `PreferRemote` before you approve. Only use this
-initial import with a new, empty Dev. Stop if the plan replaces or
-destroys an existing Git connection. For manual setup,
+branch, folder, `PreferRemote` and `allow_override_items = true`.
+Approve the Git resource only if the same plan creates Dev. If Dev
+already exists, don't add, replace or remove its connection. Changing
+`options` forces replacement. For manual setup,
 expect no Git resource. Both paths include the workspaces and pipeline
 above, the two Entra objects unless you supplied an identity, and these
 four assignments to the service principal:
@@ -151,19 +177,41 @@ and check `terraform output`:
 
 Wait for any sync in progress to finish. Check **Workspace settings** >
 **Git integration**, **Source control**, and `terraform state list`.
-Don't reconnect or repeat an import that already finished.
+Don't reuse the saved plan. A failed apply can leave Dev connected even
+if Terraform didn't save the connection in state.
 
-If Dev is connected but `fabric_workspace_git.dev[0]` is absent from
-state, don't reapply the original plan. Verify the repository, branch,
-and folder. If they match and there are no local edits or conflicts,
-use **Update from Git** only for pending incoming items. Verify the
-[initial sync][build], including the `baseline` plan. Set `dev_git = null`
-and check a fresh plan proposes no Git changes. From here on, follow
-manual cleanup.
+- **Dev wasn't created.** Check the operator permissions and repository
+  settings. Review a fresh plan against the checks above before retrying.
+- **Dev exists but isn't connected.** If the Git resource is absent
+  from state and Dev is empty, set `dev_git = null` and review a fresh
+  plan for no Git changes. Use manual setup. Otherwise stop and reconcile
+  the workspace and state before continuing.
+- **Dev is connected but `fabric_workspace_git.dev[0]` isn't in state.**
+  Don't reconnect. This provider version doesn't support `terraform import`
+  for the connection. Confirm the private repository, `dev` branch, and
+  `/workspace` folder. Set `dev_git = null` and verify a new plan proposes
+  no Git changes. Keep this connection manual through cleanup.
+- **Dev is connected and Terraform tracks it.** Keep `dev_git` unchanged.
+  If the connection isn't initialized, the provider can drop it from
+  state on refresh. Stop on a state warning or any proposed Git change.
 
-If Terraform already tracks the connection, keep `dev_git` unchanged.
-If the source is wrong, there are conflicts, or the sync status is
-unclear, stop and review the mismatch before making changes.
+If the connection is wrong or initialization failed, don't sync.
+Check Fabric and the current state again. If the connection is no longer
+in state, treat it as unmanaged. Only for a new, empty practice Dev with
+no pending operation and no managed connection, have the workspace admin
+confirm it's safe to disconnect in **Git integration**. After disconnecting,
+set `dev_git = null`, verify a fresh plan shows no Git changes, then use
+manual setup. Otherwise, have the workspace admin reconcile the source
+and state before any further changes.
+
+For a correctly initialized connection, refresh **Source control**.
+If only expected
+incoming items remain, use **Update from Git** once, without running a plan.
+If the sync already finished, don't import again. [Verify the initial
+sync][build]: all 14 sample items, including `baseline`, the correct commit,
+and no pending changes. If the source is wrong, the connection isn't
+initialized, or there are conflicts or unexpected edits, stop. Don't
+overwrite items to force a clean sync.
 
 ### If a role assignment fails with `PrincipalNotFound`
 
@@ -203,6 +251,10 @@ It leaves an externally managed identity, the capacity and repository intact.
 
 [build]: ../../SETUP.md#2-build-dev-as-the-original-team-would
 [workspace-git]: https://registry.terraform.io/providers/microsoft/fabric/1.16.0/docs/resources/workspace_git
+[provider-source]: https://github.com/microsoft/terraform-provider-fabric/blob/v1.16.0/internal/services/workspacegit/resource_workspace_git.go
+[connect]: https://learn.microsoft.com/rest/api/fabric/core/git/connect
+[initialize]: https://learn.microsoft.com/rest/api/fabric/core/git/initialize-connection
+[update]: https://learn.microsoft.com/rest/api/fabric/core/git/update-from-git
 [github]: https://learn.microsoft.com/fabric/cicd/git-integration/git-get-started
 [runner]: ../../SETUP.md#4-set-up-the-runner-and-check-the-baseline
 [auth]: https://registry.terraform.io/providers/microsoft/fabric/1.16.0/docs/guides/auth_app_reg_user
