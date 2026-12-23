@@ -11,11 +11,109 @@ mock_provider "fabric" {
   mock_data "fabric_capacity" {
     defaults = { state = "Active" }
   }
+  mock_resource "fabric_deployment_pipeline" {
+    defaults = { id = "00000000-0000-0000-0000-000000000006" }
+  }
 }
 
 variables {
   tenant_id   = "00000000-0000-0000-0000-000000000000"
   capacity_id = "00000000-0000-0000-0000-000000000002" # Mock capacity, pii-allow
+  dev_git = {
+    provider     = "AzureDevOps"
+    organization = "example"
+    project      = "Practice project"
+    repository   = "caldova"
+  }
+}
+
+run "github_connection" {
+  command = plan
+  variables {
+    dev_git = {
+      provider      = "GitHub"
+      owner         = "example"
+      repository    = "caldova"
+      connection_id = "00000000-0000-0000-0000-000000000005"
+    }
+  }
+  assert {
+    condition = (
+      fabric_workspace_git.dev[0].git_provider_details.owner_name == var.dev_git.owner &&
+      fabric_workspace_git.dev[0].git_provider_details.git_provider_type == "GitHub" &&
+      fabric_workspace_git.dev[0].git_credentials.source == "ConfiguredConnection" &&
+      fabric_workspace_git.dev[0].git_credentials.connection_id == var.dev_git.connection_id
+    )
+    error_message = "GitHub requires the operator's configured Fabric connection."
+  }
+}
+
+run "dev_import" {
+  command = apply
+  variables {
+    runner_object_id = "00000000-0000-0000-0000-000000000003"
+  }
+  override_resource {
+    target = fabric_workspace.practice["Dev"]
+    values = { id = "00000000-0000-0000-0000-000000000007" }
+  }
+  override_resource {
+    target = fabric_workspace.practice["Test"]
+    values = { id = "00000000-0000-0000-0000-000000000008" }
+  }
+  override_resource {
+    target = fabric_workspace.practice["Production"]
+    values = { id = "00000000-0000-0000-0000-000000000009" }
+  }
+  assert {
+    condition = (
+      length(fabric_workspace_git.dev) == 1 &&
+      fabric_workspace_git.dev[0].workspace_id == fabric_workspace.practice["Dev"].id &&
+      fabric_workspace_git.dev[0].initialization_strategy == "PreferRemote" &&
+      fabric_workspace_git.dev[0].git_provider_details.branch_name == "dev" &&
+      fabric_workspace_git.dev[0].git_provider_details.directory_name == "/workspace" &&
+      fabric_workspace_git.dev[0].git_provider_details.project_name == var.dev_git.project &&
+      fabric_workspace_git.dev[0].git_credentials.source == "Automatic" &&
+      fabric_workspace_git.dev[0].git_credentials.connection_id == null
+    )
+    error_message = "Only Dev should import dev:/workspace using the Azure Repos operator."
+  }
+}
+
+run "missing_github_connection" {
+  command = plan
+  variables {
+    dev_git = { provider = "GitHub", owner = "example", repository = "caldova" }
+  }
+
+  expect_failures = [var.dev_git]
+}
+
+run "missing_azure_project" {
+  command = plan
+  variables {
+    dev_git = { provider = "AzureDevOps", organization = "example", repository = "caldova" }
+  }
+  expect_failures = [var.dev_git]
+}
+
+run "reject_example_organization" {
+  command = plan
+  variables {
+    dev_git = { provider = "AzureDevOps", organization = "<organization-name>", project = "Practice", repository = "caldova" }
+  }
+  expect_failures = [var.dev_git]
+}
+
+run "manual_connection" {
+  command = plan
+  variables {
+    dev_git = null
+  }
+  assert {
+    condition     = length(fabric_workspace_git.dev) == 0 && length(fabric_workspace.practice) == 3
+    error_message = "Manual setup must keep all stage workspaces without managing Git."
+  }
 }
 
 run "dedicated_release_identity" {

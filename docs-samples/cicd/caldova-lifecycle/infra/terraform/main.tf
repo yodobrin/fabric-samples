@@ -44,6 +44,39 @@ variable "capacity_id" {
   }
 }
 
+variable "dev_git" {
+  description = "Private repository for the initial Dev import. Set to null to connect manually in Fabric."
+  default     = null
+  type = object({
+    provider      = string
+    repository    = string
+    organization  = optional(string)
+    project       = optional(string)
+    owner         = optional(string)
+    connection_id = optional(string)
+  })
+
+  validation {
+    condition = var.dev_git == null ? true : (
+      try(trimspace(var.dev_git.repository) != "" && !can(regex("[/<>]", var.dev_git.repository)), false) &&
+      (var.dev_git.provider == "AzureDevOps" ? (
+        try(trimspace(var.dev_git.organization) != "" && !can(regex("[/<>]", var.dev_git.organization)), false) &&
+        try(trimspace(var.dev_git.project) != "" && !can(regex("[/<>]", var.dev_git.project)), false) &&
+        var.dev_git.owner == null
+        ) : (
+        var.dev_git.provider == "GitHub" &&
+        try(trimspace(var.dev_git.owner) != "" && !can(regex("[/<>]", var.dev_git.owner)), false) &&
+        var.dev_git.organization == null && var.dev_git.project == null &&
+        var.dev_git.connection_id != null
+      )) &&
+      (var.dev_git.connection_id == null || can(regex(
+        "(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", var.dev_git.connection_id
+      )))
+    )
+    error_message = "Enter a repository name and either AzureDevOps with organization and project, or GitHub with owner and Fabric connection_id (GUID). For manual setup, set dev_git = null."
+  }
+}
+
 variable "runner_object_id" {
   description = "Optional enterprise application object ID, not the application client ID."
   type        = string
@@ -113,6 +146,28 @@ resource "fabric_workspace" "practice" {
   for_each     = toset(local.stages)
   display_name = "${var.name_prefix} ${each.key}"
   capacity_id  = data.fabric_capacity.practice.id
+}
+
+resource "fabric_workspace_git" "dev" {
+  # Assign the empty stages before the provider starts importing items into Dev.
+  depends_on = [fabric_deployment_pipeline.practice]
+
+  count                   = var.dev_git == null ? 0 : 1
+  workspace_id            = fabric_workspace.practice["Dev"].id
+  initialization_strategy = "PreferRemote"
+  git_provider_details = {
+    git_provider_type = var.dev_git.provider
+    organization_name = var.dev_git.organization
+    project_name      = var.dev_git.project
+    owner_name        = var.dev_git.owner
+    repository_name   = var.dev_git.repository
+    branch_name       = "dev"
+    directory_name    = "/workspace"
+  }
+  git_credentials = {
+    source        = var.dev_git.connection_id == null ? "Automatic" : "ConfiguredConnection"
+    connection_id = var.dev_git.connection_id
+  }
 }
 
 resource "fabric_workspace_role_assignment" "runner" {

@@ -1,6 +1,6 @@
 ---
 title: Validate the Caldova tutorial on Windows with Copilot
-date: 2026-12-22
+date: 2026-12-23
 status: preview
 tags: [fabric, cicd, windows, validation]
 ---
@@ -103,9 +103,10 @@ the report visuals, the hosted pipeline or a Windows hosted runner.
 2. Follow **Fabric setup** in [SETUP.md](SETUP.md). Export only tracked
    sample files and the root license to the empty private repository.
    Keep releases disabled. Have the operator review the Terraform plan
-   and explicitly approve provisioning and grants before applying.
-   Pause for the operator at Git connection, import and each baseline
-   deployment. Confirm target bindings, active variable sets and data,
+   and explicitly approve provisioning, grants and the Dev Git import
+   before applying. For `dev_git = null`, pause for the operator to
+   connect and import manually instead. Don't import twice. Pause before
+   each baseline deployment. Confirm target bindings, active value sets and data,
    not just job status. Check the reports as the operator and run the
    hosted baseline check as the runner.
 3. Follow [RUNBOOK.md](RUNBOOK.md) and the [change exercise](examples/README.md).

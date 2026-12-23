@@ -1,3 +1,12 @@
 tenant_id   = "<practice-tenant-guid>"
 capacity_id = "<existing-fabric-capacity-guid>"
 name_prefix = "Caldova Practice"
+
+# Use the private repository you populated before provisioning, not the sample fork.
+# For manual setup, replace the entire block with: dev_git = null
+dev_git = {
+  provider     = "AzureDevOps"
+  organization = "<organization-name>"
+  project      = "<project-name>"
+  repository   = "<repository-name>"
+}

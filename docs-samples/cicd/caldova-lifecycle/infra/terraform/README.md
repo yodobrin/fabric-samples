@@ -7,7 +7,7 @@ tags: [fabric, terraform, cicd, entra]
 
 # Prepare the Caldova practice workspaces
 
-This configuration creates three empty workspaces on **one existing capacity**
+This configuration creates three workspaces on **one existing capacity**
 and assigns them to `Caldova Practice Pipeline` in this order:
 
 | Stage | Default workspace |
@@ -21,8 +21,10 @@ Microsoft Entra ID and creates its service principal. This is the identity
 the hosted release job uses, not your personal sign-in. Use a separate
 installation for each practice repository.
 
-All three workspaces are disposable. Terraform doesn't create a capacity,
-connect Git, import items, deploy content, or create a client secret.
+The supplied configuration connects only Dev to Git and imports the
+initial definitions. Test and Production stay empty. Terraform doesn't
+create a capacity or repository, load data, deploy between stages, or
+create a client secret.
 
 ## Validate locally
 
@@ -40,7 +42,7 @@ terraform test
 
 ## Prepare the practice tenant
 
-**Operator:** Run Terraform as the human who will connect Dev. Use
+**Operator:** Run Terraform as the Dev operator. Use
 [Azure CLI user authentication][auth] in the practice tenant.
 You need a Fabric license, permission to create workspaces and deployment
 pipelines, and permission to list and assign the active Fabric capacity.
@@ -48,6 +50,11 @@ Prefer a provisioned capacity. Fabric supports [trial assignment][trial],
 but confirm eligibility, quota and expiry before relying on a trial.
 This Terraform setup hasn't been proven on a trial. Fabric grants the
 creator Admin access to the workspaces and pipeline.
+
+For Terraform-managed Git, check that you can read the private repository.
+The sign-in app needs the delegated `Workspace.GitUpdate.All` scope for
+[Update from Git](https://learn.microsoft.com/rest/api/fabric/core/git/update-from-git).
+This permission is for the operator's sign-in, not the release identity.
 
 Your account also needs permission to create and own an [app registration][app]
 and [service principal][sp]. Use the same operator for subsequent runs:
@@ -64,6 +71,43 @@ Terraform then skips both Entra objects. Get the client ID from the app
 owner. Don't switch modes after provisioning: doing so can delete the
 Terraform-managed identity or replace its grants.
 
+## Choose how to connect Dev
+
+Choose once, before the first plan. Push the 14 base items to the private
+repository first. Verify that `dev` contains `/workspace` and you can read
+it. Don't point this configuration at the sample fork.
+
+**Terraform (default in the example):** In `terraform.tfvars`, fill in `dev_git` from
+the example for Azure Repos. Use names, not URLs. Fabric uses your Azure
+DevOps credentials. To use an existing Fabric Git connection instead,
+add its `connection_id` to the block.
+
+For GitHub, replace the entire block with the following. Use the ID of
+an existing [Fabric GitHub connection][github] you can use for the private
+repository. Don't enter a token or the release app's client ID.
+
+```hcl
+dev_git = {
+  provider      = "GitHub"
+  owner         = "<user-or-organization>"
+  repository    = "<repository-name>"
+  connection_id = "<fabric-connection-guid>"
+}
+```
+
+On creation, [the provider][workspace-git] connects the new Dev workspace
+to `dev` at `/workspace` and initializes it with `PreferRemote`. Fabric
+imports the definitions from Git. Terraform doesn't sync subsequent commits
+or configure the release identity's Git credentials.
+
+**Manual:** Replace the entire `dev_git` block with `dev_git = null`.
+Terraform still provisions the workspaces, pipeline, roles and optional
+identity. After provisioning, [connect Dev in Fabric][build]. Use `null`
+also if you already connected Dev manually with an earlier sample.
+Older variables files that omit `dev_git` keep their manual connection.
+Don't switch a managed connection to `null` after applying: Terraform
+would disconnect it. Changing the repository can replace the connection.
+
 ## Review the plan before you apply
 
 ```sh
@@ -73,9 +117,14 @@ terraform show practice.tfplan
 ```
 
 Check the tenant, active capacity, operator and names. A new installation
-adds 10 resources (8 with an existing identity) and changes or deletes
-nothing. Expect the workspaces and pipeline above, the two Entra objects
-in the default setup, and these four assignments to the service principal:
+only adds resources. For Terraform-managed Git, expect one
+`fabric_workspace_git.dev[0]` for Dev. Verify the private repository,
+branch, folder and `PreferRemote` before you approve. Only use this
+initial import with a new, empty Dev. Stop if the plan replaces or
+destroys an existing Git connection. For manual setup,
+expect no Git resource. Both paths include the workspaces and pipeline
+above, the two Entra objects unless you supplied an identity, and these
+four assignments to the service principal:
 
 | Scope | Role | Purpose |
 |---|---|---|
@@ -98,6 +147,24 @@ and check `terraform output`:
 - `workspace_ids` and `stage_ids` map stage names to IDs.
   `deployment_pipeline_id` identifies the pipeline.
 
+### If Git setup fails
+
+Wait for any sync in progress to finish. Check **Workspace settings** >
+**Git integration**, **Source control**, and `terraform state list`.
+Don't reconnect or repeat an import that already finished.
+
+If Dev is connected but `fabric_workspace_git.dev[0]` is absent from
+state, don't reapply the original plan. Verify the repository, branch,
+and folder. If they match and there are no local edits or conflicts,
+use **Update from Git** only for pending incoming items. Verify the
+[initial sync][build], including the `baseline` plan. Set `dev_git = null`
+and check a fresh plan proposes no Git changes. From here on, follow
+manual cleanup.
+
+If Terraform already tracks the connection, keep `dev_git` unchanged.
+If the source is wrong, there are conflicts, or the sync status is
+unclear, stop and review the mismatch before making changes.
+
 ### If a role assignment fails with `PrincipalNotFound`
 
 Terraform can create the workspaces and pipeline before Fabric recognizes
@@ -113,7 +180,7 @@ the new service principal. Don't start over or reuse the original plan.
    any other change. Verify the roles and run `terraform plan` again.
    Expect no changes.
 
-## Connect only Dev to Git
+## Verify the Dev import
 
 For Azure Pipelines, use the separate [Azure DevOps setup](azure-devops/README.md)
 before the first setup merge. Skip it for GitHub Actions.
@@ -126,13 +193,17 @@ tenant settings, connections, and Azure permissions.
 Disable releases and wait for all runs to finish. If you used the
 [Azure DevOps configuration](azure-devops/README.md#clean-up), destroy
 its resources first. Remove any manually configured service connection or
-federated credentials and disconnect Git in Dev. Review the output of
+federated credentials. If you connected Dev manually, disconnect it in
+Fabric. Otherwise let Terraform disconnect it during destroy. Keep the
+operator's Git connection available until then. Review the output of
 `terraform plan -destroy` before `terraform destroy`. This removes the
 workspaces and their contents, the pipeline, grants and any identity
 created by this configuration.
 It leaves an externally managed identity, the capacity and repository intact.
 
 [build]: ../../SETUP.md#2-build-dev-as-the-original-team-would
+[workspace-git]: https://registry.terraform.io/providers/microsoft/fabric/1.16.0/docs/resources/workspace_git
+[github]: https://learn.microsoft.com/fabric/cicd/git-integration/git-get-started
 [runner]: ../../SETUP.md#4-set-up-the-runner-and-check-the-baseline
 [auth]: https://registry.terraform.io/providers/microsoft/fabric/1.16.0/docs/guides/auth_app_reg_user
 [app]: https://registry.terraform.io/providers/hashicorp/azuread/3.10.0/docs/resources/application

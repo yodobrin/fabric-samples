@@ -18,9 +18,11 @@ still need validation.
 
 ## 1. Branch out and verify the change
 
-1. From clean Dev, [branch out][branches] to `feature/aged-recalls` and a
-   new disposable workspace. Choose `bronze-silver-gold-semantic` as the
-   Deployment Plan. Inspect Bronze, Silver, Warehouse bootstrap, Gold and
+1. From clean Dev, [branch out with a deployment plan][branches] to
+   `feature/aged-recalls` and a new disposable workspace. Choose
+   `bronze-silver-gold-semantic` under **Select plan**. Under **Select
+   items**, choose **Select all** and verify all 17 items are selected.
+   Inspect Bronze, Silver, Warehouse bootstrap, Gold and
    validation results before using the model. The plan orders dependencies;
    it doesn't rewrite a literal Dev SQL connection. Keep the Dev window.
    In the new workspace, select **Source control** > **Refresh** before
@@ -118,7 +120,8 @@ reject, restore the reviewed content, retest and request fresh approval.
   rejected approval leaves Production unchanged. A local pass doesn't
   verify hosted YAML execution, workload identities or report rendering.
 - Disable releases after the exercise. Remove the separate feature workspace
-  after review, disconnect Dev and follow [cleanup](infra/terraform/README.md).
+  after review and follow [cleanup](infra/terraform/README.md#clean-up).
+  Disconnect Dev yourself only if you connected it manually.
   Remove practice-only connections and identity grants you created manually.
 
 See [Fabric lifecycle best practices][practices] for branch isolation,

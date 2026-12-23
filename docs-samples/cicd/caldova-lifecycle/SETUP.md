@@ -87,9 +87,10 @@ PowerShell 7.2 or later. The hosted jobs install the test dependencies.
 ### Provision the workspaces
 
 Follow [Terraform setup](infra/terraform/README.md), starting with local
-validation. Review the plan for three workspaces on your existing capacity,
-a deployment pipeline and a dedicated release identity. By default,
-Terraform creates the app registration and service principal for you.
+validation. Before you plan, set `dev_git` to your private repository or
+`null` for manual setup. Review the plan for three workspaces on your
+existing capacity, a deployment pipeline and a dedicated release identity.
+By default, Terraform also connects only Dev and imports the base items.
 After approved provisioning, check the assignments and save the Terraform
 outputs privately. Return to the private repository root. Confirm that
 the practice group can use Git integration and deployment plans. You also
@@ -103,20 +104,28 @@ request. Don't run the manual baseline check until all three reports work.
 
 ### Import the base items once
 
-1. As the workspace admin, open **Workspace settings** > **Git integration**
-   in empty Dev. Select **Azure DevOps** or **GitHub**, your private repo,
-   branch `dev`, and folder `/workspace`. Leave Test and Production disconnected.
-2. Select **Connect and sync**. Import **from Git** without running a plan.
-   If the sync already finished, don't repeat it. Check the 14 folders in
+**Terraform:** Don't connect or import again. In **Workspace settings** >
+**Git integration**, verify your private repository, branch `dev`, and
+folder `/workspace`. If the import failed, follow the
+[Git recovery steps](infra/terraform/README.md#if-git-setup-fails).
+
+**Manual (`dev_git = null`):** As the workspace admin, open **Workspace
+settings** > **Git integration** in empty Dev. Select **Azure DevOps** or
+**GitHub**, your private repo, branch `dev`, and folder `/workspace`.
+Select **Connect and sync**. Import **from Git** without running a plan.
+
+For both paths, leave Test and Production disconnected from Git.
+
+1. Check the 14 folders in
    `workspace/` against the items in Dev. Include the `baseline` plan, but
    don't count the SQL analytics endpoints Fabric creates for the lakehouses.
    The report, model, and full plan are still in `templates/presentation/`.
-3. Reopen Dev and select **Source control** > **Refresh**. Check that the
+2. Reopen Dev and select **Source control** > **Refresh**. Check that the
    last synced commit matches the tip of `dev`, **Changes** and **Updates**
    are empty, and `Caldova_Gold` shows **Synced**. Don't rely on the
    initial status. If the Warehouse shows **Uncommitted**, follow the
    [Warehouse checks](#if-the-warehouse-is-uncommitted-after-import).
-4. Open `VL_Caldova` and select **Focus on Active**. In a new workspace,
+3. Open `VL_Caldova` and select **Focus on Active**. In a new workspace,
    expect **Default** to be active. Check that `ingest_window_start` is
    `2024-10-01`. The `dev` value set uses the same date.
 

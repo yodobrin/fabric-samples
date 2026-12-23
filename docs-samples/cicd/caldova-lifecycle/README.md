@@ -1,6 +1,6 @@
 ---
 title: "Microsoft Fabric CI/CD: From feature branch to production"
-date: 2026-12-22
+date: 2026-12-23
 status: preview
 tags: [fabric, cicd, deployment-pipelines]
 ---
@@ -24,9 +24,11 @@ replaces tables, even in the practice workspace named Production.
 
 ## Start here
 
-- **First time?** [Set up the practice environment](SETUP.md). Connect
-  the Dev workspace to the protected `dev` branch. Verify the original
-  report in Dev, Test and practice Production.
+- **First time?** [Set up the practice environment](SETUP.md).
+  [Terraform](infra/terraform/README.md#choose-how-to-connect-dev)
+  connects Dev to the protected `dev` branch and imports `/workspace`.
+  To connect manually in Fabric instead, set `dev_git = null` before
+  provisioning. Verify the original report in Dev, Test and practice Production.
 - **Baseline verified?** [Run the change](RUNBOOK.md). Branch out with a
   deployment plan, compare the reports and review the PR checks.
 
@@ -62,7 +64,7 @@ of the workspace after the Dev Warehouse exists.
 | Bronze and Silver Lakehouses | Store reports, distinct recalls and rejects |
 | `Caldova_Gold` Warehouse | Serve the grouped summary to Direct Lake |
 | Seven notebooks | Resolve items, bootstrap, transform, refresh and verify |
-| Two data pipelines | Run the full load or republish Gold and refresh |
+| Two data pipelines | Run the full load and model refresh, or refresh only the model |
 | `VL_Caldova` | Supply the active reporting window and record cap |
 | Two deployment plans | Illustrate dependencies and prepare the feature workspace |
 | Semantic model and report | Define measures and display the recall overview |
