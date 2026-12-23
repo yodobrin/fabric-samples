@@ -17,7 +17,7 @@ def main():
         repo = Path(directory)
         for name in ("workspace", "templates", "examples", "scripts", "tests"):
             shutil.copytree(ROOT / name, repo / name, ignore=shutil.ignore_patterns("__pycache__"))
-        for name in ("sample-manifest.json", ".gitignore"):
+        for name in ("sample-manifest.json", ".gitignore", "azure-pipelines.yml"):
             shutil.copyfile(ROOT / name, repo / name)
 
         def run(*args):
