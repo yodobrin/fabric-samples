@@ -21,7 +21,4 @@
   <Target Name="BeforeBuild">
     <Delete Files="$(BaseIntermediateOutputPath)\project.assets.json" />
   </Target>
-  <ItemGroup>
-    <None Include="publishprofile.xml" />
-  </ItemGroup>
 </Project>
