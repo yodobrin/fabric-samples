@@ -13,6 +13,15 @@ table monthly_recall_summary
 	measure 'Latest Report Date' = MAX('monthly_recall_summary'[latest_report_date])
 		formatString: MMM d, yyyy
 
+	measure 'Ongoing 90+ Days' = SUM('monthly_recall_summary'[aged_recall_count])
+		formatString: #,0
+
+	column aged_recall_count
+		dataType: int64
+		isHidden
+		summarizeBy: sum
+		sourceColumn: aged_recall_count
+
 	column month_start
 		dataType: dateTime
 		formatString: MMM yyyy

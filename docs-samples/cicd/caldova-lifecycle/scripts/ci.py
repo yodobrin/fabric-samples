@@ -7,11 +7,12 @@ import subprocess
 import sys
 
 import yaml
+from release import GOLD, MODEL, REPORT, SELECTION
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE = ROOT / "workspace"
-MODEL = "Caldova_Recall_Model.SemanticModel"
-TABLE = Path(MODEL) / "definition/tables/monthly_recall_summary.tmdl"
+VISUALS = Path(REPORT) / "definition/pages/caldovaRecallOverview/visuals"
+NOTEBOOK = f"workspace/{GOLD}/notebook-content.py"
 
 
 def git(*args):
@@ -48,6 +49,49 @@ def check_links(configured):
                     raise ValueError(f"Missing notebook for {activity['name']}")
 
 
+def aging_card():
+    """Identify the new PBIR visual by its saved query, not its generated ID."""
+    original = ROOT / "templates/presentation" / VISUALS
+    current = WORKSPACE / VISUALS
+    existing = {p.name for p in original.iterdir() if p.is_dir()}
+    actual = {p.name for p in current.iterdir() if p.is_dir()}
+    if not existing or not existing <= actual:
+        raise ValueError("Missing original Recall Overview visuals.")
+    if existing == actual:
+        return None
+    if len(actual - existing) != 1:
+        raise ValueError("Review unexpected visuals on Recall Overview.")
+    path = current / (actual - existing).pop() / "visual.json"
+    card = json.loads(path.read_text(encoding="utf-8"))
+    visual = card["visual"]
+    values, = visual["query"]["queryState"]["Values"]["projections"]
+    measure = "Ongoing 90+ Days"
+    table = "monthly_recall_summary"
+    if (card["name"] != path.parent.name or visual["visualType"] != "multiRowCard"
+            or values["field"] != {"Measure": {"Property": measure,
+                                               "Expression": {"SourceRef": {"Entity": table}}}}
+            or values["queryRef"] != f"{table}.{measure}"
+            or values.get("displayName", measure) != measure
+            or visual.get("isHidden") or card.get("isHidden")):
+        raise ValueError("The copied card must show Ongoing 90+ Days.")
+    return path.relative_to(ROOT).as_posix()
+
+
+def check_exercise(base, paths, card):
+    if not card or set(paths) != {NOTEBOOK, card}:
+        raise ValueError(f"Expected the Gold calculation and a new report card. Review: {paths}")
+    if git("ls-tree", base, "--", card):
+        raise ValueError("The aging card must be new.")
+    original = git("show", f"{base}:{NOTEBOOK}")
+    start = original.index("        # F.sum(", original.index("# Tutorial: Ongoing 90+ Days"))
+    end = original.index('\n', original.index(').alias("aged_recall_count"),', start))
+    expected = original[:start] + original[start:end].replace("        # ", "        ") + original[end:]
+    if git("show", f"HEAD:{NOTEBOOK}") != expected:
+        raise ValueError("Uncomment only the marked Gold calculation.")
+    if git("log", "--format=%H", f"{base}..HEAD", "--", f"workspace/{MODEL}/definition/expressions.tmdl"):
+        raise ValueError("Preview source in history. Cherry-pick only the business commit onto dev.")
+
+
 def changed(base, *, release=False):
     from fabric_cicd import get_changed_items
 
@@ -60,19 +104,14 @@ def changed(base, *, release=False):
         raise ValueError("Commit workspace edits before comparing revisions.")
     if git("diff", "--no-renames", "--diff-filter=D", "--name-only", base, "HEAD", "--", "workspace"):
         raise ValueError("Deletions and renames require a separate review.")
-    paths = git("diff", "--name-only", base, "HEAD", "--", "workspace").splitlines()
-    if release:
-        from release import BOOTSTRAP, GOLD, REPORT, WAREHOUSE
-
-        expected = {
-            f"workspace/{BOOTSTRAP}/notebook-content.py",
-            f"workspace/{GOLD}/notebook-content.py",
-            f"workspace/{REPORT}/report.json",
-            f"workspace/{WAREHOUSE}/dbo/Tables/monthly_recall_summary.sql",
-            f"workspace/{TABLE.as_posix()}",
-        }
-        if set(paths) != expected:
-            raise ValueError(f"Review missing or extra files: {sorted(expected ^ set(paths))}")
+    paths = git("diff", "--name-only", base, "HEAD").splitlines()
+    if release or git("ls-tree", base, "--", f"workspace/{MODEL}/.platform"):
+        check_exercise(base, paths, aging_card())
+    else:
+        expected = {p.name for p in (ROOT / "templates/presentation").iterdir() if p.is_dir()}
+        if (any(not p.startswith("workspace/") for p in paths)
+                or {Path(p).parts[1] for p in paths} != expected or aging_card()):
+            raise ValueError("Setup must add only the original presentation items.")
     folders = {Path(path).parts[1] for path in paths}
     candidates = set(get_changed_items(WORKSPACE, git_compare_ref=base))
     if candidates != folders:
@@ -87,7 +126,7 @@ def main():
     parser.add_argument("--release", action="store_true", help="Prepare the 90-day release")
     args = parser.parse_args()
     configured = (WORKSPACE / MODEL).is_dir()
-    enhanced = configured and "aged_recall_count" in (WORKSPACE / TABLE).read_text()
+    enhanced = configured and aging_card() is not None
 
     def run(*cmd):
         subprocess.run([sys.executable, *cmd], check=True, cwd=ROOT)
@@ -101,8 +140,6 @@ def main():
     if args.base:
         items = changed(args.base, release=args.release)
         if args.release:
-            from release import SELECTION
-
             if items != SELECTION:
                 raise ValueError(f"Review missing or extra items: {sorted(SELECTION ^ items)}")
             manifest = {"commit": git("rev-parse", "HEAD"), "items": sorted(SELECTION)}

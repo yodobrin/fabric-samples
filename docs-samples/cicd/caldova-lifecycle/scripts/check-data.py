@@ -2,12 +2,14 @@
 """Run the Caldova transformation cells in local Spark, without Fabric storage or jobs."""
 
 import argparse
+import ast
 import json
 import os
 import re
 import sys
 from datetime import date
 from pathlib import Path
+from unittest.mock import MagicMock
 
 from pyspark.sql import SparkSession, functions as F
 from pyspark.sql.window import Window
@@ -99,12 +101,78 @@ def check_settings(expected):
     return gate["GATE_CONTRACT"], inputs
 
 
+def check_publish_and_gate(spark, silver, frame, enhanced):
+    """Run the real insert loop against a JDBC spy, then validate its rows in Spark."""
+    source = (WORKSPACE / "NB_Gold_Publish.Notebook/notebook-content.py").read_text()
+    publish = source[source.index("def publish_summary("):source.index("\n(\n    summary_df.write")]
+    connection = MagicMock()
+    scope = {"warehouse_connection": lambda: connection}
+    exec(publish, scope)
+    scope["publish_summary"](frame)
+    connection.commit.assert_called_once()
+    sql, = connection.prepareStatement.call_args.args
+    columns = frame.columns
+    check("insert columns", sql.split("(", 1)[1].split(")")[0].split(", "), columns)
+    check("aging column selected", "aged_recall_count" in columns, enhanced)
+    rows, values = [], {}
+    for method, args, _ in connection.prepareStatement.return_value.method_calls:
+        if method == "executeUpdate":
+            check("parameter indexes", sorted(values), list(range(1, len(columns) + 1)))
+            row = [values[k] for k in sorted(values)]
+            for name in ("month_start", "latest_report_date"):
+                i = columns.index(name)
+                row[i] = date.fromisoformat(row[i])
+            rows.append(tuple(row))
+            values.clear()
+        else:
+            check("supported setter", method in ("setLong", "setString"), True)
+            values[args[0]] = args[1]
+    gold = spark.createDataFrame(rows, frame.schema)
+    if not enhanced:
+        gold = gold.withColumn("aged_recall_count", F.lit(None).cast("long"))
+
+    validator = (WORKSPACE / "NB_Validate_Environment.Notebook/notebook-content.py").read_text()
+    scope = run_cells("Validate_Environment", spark=spark)
+    check("plan default", scope["EXPECTED_STATE"], "baseline")
+    core = validator[validator.index("import hashlib"):validator.index(
+        "# METADATA", validator.index("def row_multiset_hash"))]
+    exec(core, scope)
+    fn, = [node for node in ast.parse(validator).body
+           if isinstance(node, ast.FunctionDef) and node.name == "run_derivability"]
+    exec(ast.get_source_segment(validator, fn), scope)
+
+    def judge(state, candidate, expected):
+        results = []
+        scope.update(EXPECTED_STATE=state, read_role=lambda x: x,
+                     record=lambda *a, **kw: results.append((a[2], kw.get("severity"), a[3])))
+        scope["run_derivability"]({"silver.valid": silver, "gold.summary": candidate})
+        (passed, severity, detail), = results
+        if (passed, severity) != expected:
+            raise AssertionError((state, detail, expected))
+    state = "feature" if enhanced else "baseline"
+    judge(state, gold, (True, None))
+    judge("baseline" if enhanced else "feature", gold, (False, None))
+    judge(state, gold.drop("aged_recall_count"), (False, "ERROR"))
+    judge("unknown", gold, (False, "ERROR"))
+    if enhanced:
+        judge(state, gold.withColumn("aged_recall_count",
+              F.when(F.col("classification") != "Class I", F.col("aged_recall_count"))),
+              (False, None))
+        strict = source[source.index("summary_df = ("):source.index(
+            "# METADATA", source.index("summary_df = ("))].replace(">= 90", "> 90")
+        mutated = {"F": F, "recalls_df": silver, "as_of_date": AS_OF}
+        exec(strict, mutated)
+        judge(state, mutated["summary_df"], (False, None))
+    print(f"PASS {state}: insert parameters, independent Silver comparison and negative cases")
+
+
 def check_window(spark, window, params, gate, enhanced):
     start = window["windowStart"]
     wide = start == OCTOBER
     bronze = run_cells("Bronze_Ingest", "reports", "bronze_df", spark=spark, **params)
     silver = run_cells("Silver_Transform", "typed_df", "is_rejected", "silver_df",
                        raw_df=bronze["bronze_df"])
+    silver["silver_df"] = silver["silver_df"].cache()
     gold = run_cells("Gold_Publish", "summary_df", recalls_df=silver["silver_df"])
     for layer in (bronze, silver, gold):
         check("as of date", layer["as_of_date"], AS_OF)
@@ -169,6 +237,8 @@ def check_window(spark, window, params, gate, enhanced):
         detail += f", aged={aged}"
     print(f"PASS {'/'.join(window['valueSets'])}: Bronze={len(raw)}, Silver={len(accepted)}, "
           f"rejected={len(rejected)} ({ratio:.2%}), Gold groups={len(summary)}, {detail}")
+    check_publish_and_gate(spark, silver["silver_df"], gold["summary_df"], enhanced)
+    silver["silver_df"].unpersist()
 
 
 def main():

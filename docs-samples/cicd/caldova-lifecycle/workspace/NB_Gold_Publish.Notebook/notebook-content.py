@@ -84,6 +84,14 @@ summary_df = (
         F.countDistinct("recalling_firm").alias("affected_firm_count"),
         F.sum(F.col("is_ongoing").cast("long")).alias("ongoing_recall_count"),
         F.max("report_date").alias("latest_report_date"),
+        # Tutorial: Ongoing 90+ Days. Uncomment the calculation below.
+        # F.sum(
+        #     F.when(
+        #         F.col("is_ongoing")
+        #         & (F.datediff(F.to_date(F.lit(as_of_date)), "recall_initiation_date") >= 90),
+        #         1,
+        #     ).otherwise(0)
+        # ).alias("aged_recall_count"),
     )
     .orderBy("month_start", "classification", "reason_category")
 )
@@ -112,7 +120,9 @@ def publish_summary(frame):
         raise ValueError("Expected two or three synthetic summary rows.")
     columns = ["month_start", "classification", "reason_category", "recall_count",
                "affected_firm_count", "ongoing_recall_count", "latest_report_date"]
-    if frame.columns != columns:
+    if frame.columns == columns + ["aged_recall_count"]:
+        columns.append("aged_recall_count")
+    elif frame.columns != columns:
         raise ValueError(f"Unexpected Gold columns: {frame.columns}")
     connection = warehouse_connection()
     try:

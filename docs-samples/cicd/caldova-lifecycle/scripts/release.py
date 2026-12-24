@@ -18,8 +18,9 @@ MODEL = "Caldova_Recall_Model.SemanticModel"
 REPORT = "Caldova_Drug_Recall_Overview.Report"
 FLOW = "PL_Orchestrate_Recall_Medallion.DataPipeline"
 VALIDATOR = "NB_Validate_Environment.Notebook"
-SELECTION = {WAREHOUSE, BOOTSTRAP, GOLD, MODEL, REPORT}
+SELECTION = {GOLD, REPORT}
 REQUIRED = SELECTION | {
+    WAREHOUSE, BOOTSTRAP, MODEL,
     FLOW, VALIDATOR, "VL_Caldova.VariableLibrary", "Caldova_Bronze.Lakehouse",
     "Caldova_Silver.Lakehouse", "NB_Common.Notebook", "NB_Bronze_Ingest.Notebook",
     "NB_Silver_Transform.Notebook", "NB_Refresh_Caldova_Model.Notebook",
@@ -127,9 +128,10 @@ class Client:
             require(uri.startswith(FABRIC + path + "?"), "Unexpected continuation URL")
             page = uri[len(FABRIC):]
 
-    def job(self, workspace, item, kind):
+    def job(self, workspace, item, kind, *, parameters=None):
         path = f"workspaces/{workspace}/items/{item}/jobs/"
-        response = self.request(path + kind + "/instances", {})
+        body = {"executionData": {"parameters": parameters}} if parameters else {}
+        response = self.request(path + kind + "/instances", body)
         # Get Item Job Instance, unlike Run On Demand Item Job, omits the job type.
         job_id = str(UUID(urlsplit(response.headers["Location"]).path.rstrip("/").split("/")[-1]))
         print(f"{kind} job: {job_id}", flush=True)
@@ -201,13 +203,11 @@ def check_bindings(client, workspace, items):
 
 
 def verify_cards(client, datasets, *, baseline=False, dev=False):
-    query = 'EVALUATE ROW("Open", [Ongoing Recalls]'
+    query = 'EVALUATE ROW("Open", [Ongoing Recalls], "Aged", [Ongoing 90+ Days])'
     expected = {"[Open]": 3 if dev else 2}
-    if not baseline:
-        query += ', "Aged", [Ongoing 90+ Days]'
-        expected["[Aged]"] = 1
-    query += ")"
-    data = client.request(datasets + "executeQueries", {"queries": [{"query": query}]},
+    expected["[Aged]"] = None if baseline else 1
+    data = client.request(datasets + "executeQueries", {"queries": [{"query": query}],
+                          "serializerSettings": {"includeNulls": True}},
                           power_bi=True).json()
     result, = data["results"]
     table, = result["tables"]
@@ -271,9 +271,11 @@ def promote(client, pipeline, workspaces, manifest, production, receipt):
                 current[k]["lastDeploymentTime"] != after[k].get("lastDeploymentTime")
                 for k in SELECTION), "Missing fresh deployment evidence. Inspect stage history.")
     datasets = check_bindings(client, workspace, current)
-    jobs = [client.job(workspace, current[key]["itemId"], kind) for key, kind in (
-        (BOOTSTRAP, "RunNotebook"), (FLOW, "Pipeline"), (VALIDATOR, "RunNotebook"),
-    )]
+    jobs = [
+        client.job(workspace, current[FLOW]["itemId"], "Pipeline"),
+        client.job(workspace, current[VALIDATOR]["itemId"], "RunNotebook",
+                   parameters={"EXPECTED_STATE": {"type": "string", "value": "feature"}}),
+    ]
     cards = verify_cards(client, datasets)
     print(f"{target['displayName']} verified: {cards}")
     return {"manifest": manifest, "pipeline": pipeline, "workspaces": workspaces,

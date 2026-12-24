@@ -1,6 +1,6 @@
 ---
 title: Release the Caldova report change
-date: 2026-12-23
+date: 2026-12-24
 status: preview
 tags: [fabric, git, deployment-pipelines]
 ---
@@ -19,34 +19,25 @@ still need validation.
 ## 1. Branch out and verify the change
 
 1. From clean Dev, [branch out with a deployment plan][branches] to
-   `feature/aged-recalls` and a new disposable workspace. Choose
+   `preview/owner` and an empty, dedicated workspace called Preview. Choose
    `bronze-silver-gold-semantic` under **Select plan**. Under **Select
    items**, choose **Select all** and verify all 17 items are selected.
    Inspect Bronze, Silver, Warehouse bootstrap, Gold and
    validation results before using the model. The plan orders dependencies;
    it doesn't rewrite a literal Dev SQL connection. Keep the Dev window.
-   In the new workspace, select **Source control** > **Refresh** before
+   In Preview, select **Source control** > **Refresh** before
    editing. Check that **Changes** and **Updates** are empty. If `Caldova_Gold`
    shows **Uncommitted**, stop and [check the Warehouse project](SETUP.md#if-the-warehouse-is-uncommitted-after-import).
    Don't include an unexpected project or publish profile change in the
-   pull request. The exercise changes the table SQL intentionally.
-2. [Apply the supplied change](examples/README.md). Push only the five files.
-   Update the feature workspace, not Dev. In **Lineage view**, verify the
-   report uses the local model. Check `DatabaseQuery` in that model. If it
-   still targets Dev, change the SQL hostname and Warehouse ID in the
-   **feature workspace only**. Don't commit this local binding.
-   Configure the connection and reopen **Gateway and cloud connections**.
-   Match both server and database to the feature Warehouse. If either
-   differs or is unknown, stop before running the pipeline, refreshing
-   the model, or using any report counts. The two workspaces can show
-   the same totals even when the source is wrong.
-   After verification, run `NB_Bootstrap_Warehouse`, then
-   `PL_Orchestrate_Recall_Medallion` and `NB_Validate_Environment` in
-   `gate` mode. Verify the feature report: three ongoing, two aged.
+   pull request. The table already has the nullable column.
+2. [Make and review the change](examples/README.md). Check Preview's
+   source before processing. Keep its connection on `preview/owner`.
+   Commit the Gold calculation and Power BI card together in Fabric.
+   Copy only that commit onto a review branch based on `dev`.
 3. Open a PR from `feature/aged-recalls` to `dev`. Verify that the hosted
-   checks list the five expected items and show `aged=2` for `Default/dev`
+   checks list only the Gold notebook and report and show `aged=2` for `Default/dev`
    and `aged=1` for `test/prod`. Confirm the Dev connection hasn't changed.
-   Have the team lead compare the five items and both counts with the
+   Have the team lead compare the calculation, card and both counts with the
    proposed change. After the checks pass and the lead approves, have the
    owner verify `CALDOVA_BASE` and the Production approver (`CALDOVA_APPROVERS`
    in Azure Pipelines) before setting `CALDOVA_ENABLED` to `true`. Have
@@ -56,7 +47,9 @@ still need validation.
 
 Both runners run [the same CI](scripts/ci.py). `fabric-cicd` identifies
 changed items. Git independently checks the base, changed paths and clean
-checkout. Release mode allows exactly the five exercise files and items.
+checkout. This exercise expects the marked calculation and one new
+Power BI visual. The Warehouse, bootstrap notebook and model must already
+exist and be paired. They aren't part of this deployment.
 This is not a general dependency resolver. A full deploy is never the
 fallback for missing history, a deletion or an unexpected change.
 
@@ -65,9 +58,9 @@ Wait for the `caldova-test` review in GitHub Actions or the
 doesn't pause, stop and check the environment protections in [setup](SETUP.md).
 
 1. Match `release.json` in the `release` artifact to the merge SHA and
-   five items. Confirm that `dev` still points to that commit.
+   the Gold notebook and report. Confirm that `dev` still points to that commit.
 2. In Dev, open **Source control**. Start from the verified `CALDOVA_BASE`
-   revision. Expect only the five modified items in the manifest. Stop
+   revision. Expect only the two items in the manifest. Stop
    for conflicts, local edits, deletions or any other changes.
    As the operator, select **Update from Git** and
    wait for it to finish. Confirm there are no pending changes. Keep Dev
@@ -79,7 +72,9 @@ doesn't pause, stop and check the environment protections in [setup](SETUP.md).
 the check fails, either Git head differs from the merge SHA or changes
 remain. It never updates Dev. It calls [Deploy Stage Content][deploy] with explicit
 Dev item IDs. It rechecks Git status after deployment, checks pairing and bindings, then
-runs bootstrap, the data pipeline and validation in Test. It queries the
+runs the data pipeline and validation with `EXPECTED_STATE=feature` in Test.
+The plan's default `baseline` check expects blank aging values. It must
+not replace the feature check. The runner queries the
 model and saves `test-receipt.json` with the selection, deployment evidence,
 job IDs and results. The runner doesn't use `fabric-cicd` to call the
 deployment pipeline.
@@ -101,7 +96,7 @@ In GitHub Actions, select **Review deployments**,
 choose only `caldova-production`, and select **Approve and deploy**.
 
 After approval the runner checks Test again, uses **Test** item IDs for the
-same five items, and repeats processing and checks in practice Production.
+same two items, and repeats processing and checks in practice Production.
 Open the Production report and verify the same cards.
 
 A later merge to `dev` doesn't change Test by itself. A second deployment
@@ -128,8 +123,8 @@ reject, restore the reviewed content, retest and request fresh approval.
   results, approval outcome and report evidence privately. Confirm a
   rejected approval leaves Production unchanged. A local pass doesn't
   verify hosted YAML execution, workload identities or report rendering.
-- Disable releases after the exercise. Remove the separate feature workspace
-  after review and follow [cleanup](infra/terraform/README.md#clean-up).
+- Disable releases after the exercise. Preserve your work. Remove Preview
+  only if you created it for disposal. Follow [cleanup](infra/terraform/README.md#clean-up).
   Disconnect Dev yourself only if you connected it manually.
   Remove practice-only connections and identity grants you created manually.
 

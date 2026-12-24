@@ -3,6 +3,7 @@
 import argparse
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 
@@ -34,6 +35,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--warehouse-id", required=True)
     parser.add_argument("--warehouse-sql-endpoint", required=True)
+    parser.add_argument("--preview-source-only", action="store_true",
+                        help="Change only the existing model source on a clean preview/ branch.")
     return parser.parse_args()
 
 
@@ -52,7 +55,9 @@ def main() -> int:
         )
 
     sources = [path for path in TEMPLATE_ROOT.iterdir() if path.is_dir()]
-    if any((WORKSPACE_ROOT / source.name).exists() for source in sources):
+    if not args.preview_source_only and any(
+        (WORKSPACE_ROOT / source.name).exists() for source in sources
+    ):
         raise SystemExit("Presentation items already exist. Refusing to overwrite your work.")
     expression = (TEMPLATE_ROOT / MODEL_EXPRESSION).read_text(encoding="utf-8")
     if (
@@ -64,11 +69,32 @@ def main() -> int:
             "template before configuring the presentation items."
         )
 
+    target = WORKSPACE_ROOT / MODEL_EXPRESSION
+    if args.preview_source_only:
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=SAMPLE_ROOT, text=True).strip()
+
+        if (Path(git("rev-parse", "--show-toplevel")) != SAMPLE_ROOT
+                or not git("branch", "--show-current").startswith("preview/")
+                or git("status", "--porcelain")):
+            raise SystemExit("Use a clean preview/ branch in the private sample repository.")
+        pattern = re.escape(expression).replace(
+            SQL_ENDPOINT_PLACEHOLDER, ENDPOINT_PATTERN.pattern[1:-1]
+        ).replace(WAREHOUSE_ID_PLACEHOLDER, GUID_PATTERN.pattern[1:-1])
+        if not target.is_file() or not re.fullmatch(
+            pattern, target.read_text(encoding="utf-8"), re.IGNORECASE
+        ):
+            raise SystemExit("Expected the configured sample expression. Review the model first.")
+
     expression = expression.replace(WAREHOUSE_ID_PLACEHOLDER, warehouse_id)
     expression = expression.replace(SQL_ENDPOINT_PLACEHOLDER, endpoint)
+    if args.preview_source_only:
+        target.write_text(expression, encoding="utf-8")
+        print("Review expressions.tmdl and commit only to Preview. Verify the live connection.")
+        return 0
     for source in sources:
         shutil.copytree(source, WORKSPACE_ROOT / source.name)
-    (WORKSPACE_ROOT / MODEL_EXPRESSION).write_text(expression, encoding="utf-8")
+    target.write_text(expression, encoding="utf-8")
 
     print("Configured semantic model, report, and full Deployment Plan in workspace/.")
     return 0

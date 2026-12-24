@@ -1,0 +1,57 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.17.0/schema.json",
+  "name": "ongoingRecalls",
+  "position": {
+    "x": 272,
+    "y": 72,
+    "z": 4000,
+    "height": 90,
+    "width": 232,
+    "tabOrder": 4000
+  },
+  "visual": {
+    "visualType": "multiRowCard",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "monthly_recall_summary"
+                    }
+                  },
+                  "Property": "Ongoing Recalls"
+                }
+              },
+              "queryRef": "monthly_recall_summary.Ongoing Recalls",
+              "nativeQueryRef": "Ongoing Recalls",
+              "displayName": "Ongoing recalls"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "5d37aedd85a2660e2b30",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "monthly_recall_summary"
+              }
+            },
+            "Property": "Ongoing Recalls"
+          }
+        },
+        "type": "Advanced"
+      }
+    ]
+  }
+}

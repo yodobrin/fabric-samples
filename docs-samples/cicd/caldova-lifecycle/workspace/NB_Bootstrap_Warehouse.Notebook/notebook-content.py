@@ -39,7 +39,8 @@ CREATE TABLE [dbo].[monthly_recall_summary] (
     [recall_count]         BIGINT        NOT NULL,
     [affected_firm_count]  BIGINT        NOT NULL,
     [ongoing_recall_count] BIGINT        NOT NULL,
-    [latest_report_date]   DATE          NULL
+    [latest_report_date]   DATE          NULL,
+    [aged_recall_count]    BIGINT        NULL
 )
 """.strip(),
     ),
@@ -59,6 +60,18 @@ try:
             continue
         statement.executeUpdate(ddl)
         print("created:", table_name)
+
+    # Upgrade an existing baseline without dropping the table or its rows.
+    result = statement.executeQuery(
+        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS "
+        "WHERE TABLE_SCHEMA='dbo' AND TABLE_NAME='monthly_recall_summary' "
+        "AND COLUMN_NAME='aged_recall_count'"
+    )
+    result.next()
+    if not result.getInt(1):
+        statement.executeUpdate(
+            "ALTER TABLE [dbo].[monthly_recall_summary] ADD [aged_recall_count] BIGINT NULL"
+        )
 finally:
     statement.close()
     connection.close()

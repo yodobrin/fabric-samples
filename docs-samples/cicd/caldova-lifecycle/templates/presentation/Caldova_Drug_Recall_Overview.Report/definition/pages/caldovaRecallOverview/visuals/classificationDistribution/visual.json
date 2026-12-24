@@ -1,0 +1,81 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.17.0/schema.json",
+  "name": "classificationDistribution",
+  "position": {
+    "x": 630,
+    "y": 190,
+    "z": 0,
+    "height": 480,
+    "width": 300,
+    "tabOrder": 0
+  },
+  "visual": {
+    "visualType": "clusteredBarChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "monthly_recall_summary"
+                    }
+                  },
+                  "Property": "classification"
+                }
+              },
+              "queryRef": "monthly_recall_summary.classification",
+              "nativeQueryRef": "classification",
+              "active": true,
+              "displayName": "Classification"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "monthly_recall_summary"
+                    }
+                  },
+                  "Property": "Total Recalls"
+                }
+              },
+              "queryRef": "monthly_recall_summary.Total Recalls",
+              "nativeQueryRef": "Total Recalls",
+              "displayName": "Total Recalls"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Recalls by FDA classification'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

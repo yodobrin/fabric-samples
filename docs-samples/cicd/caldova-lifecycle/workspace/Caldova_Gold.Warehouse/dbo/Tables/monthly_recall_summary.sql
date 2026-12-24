@@ -5,7 +5,8 @@ CREATE TABLE [dbo].[monthly_recall_summary] (
     [recall_count]         BIGINT        NOT NULL,
     [affected_firm_count]  BIGINT        NOT NULL,
     [ongoing_recall_count] BIGINT        NOT NULL,
-    [latest_report_date]   DATE          NULL
+    [latest_report_date]   DATE          NULL,
+    [aged_recall_count]    BIGINT        NULL
 );
 
 

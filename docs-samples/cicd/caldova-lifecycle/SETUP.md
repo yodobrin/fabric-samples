@@ -1,6 +1,6 @@
 ---
 title: Set up the Caldova sample
-date: 2026-12-23
+date: 2026-12-24
 status: preview
 tags: [fabric, git, terraform, deployment-pipelines]
 ---
@@ -139,27 +139,18 @@ If Dev is clean, go to the [schema check](#check-the-warehouse-before-loading-da
 Otherwise, check the project file as well as the table SQL. The
 [release runner][runner] stops on any pending change, even if the commits match.
 
+This sample intentionally omits `publishprofile.xml` and its project
+reference. Don't add them or remove [deployment settings][profile] from
+an existing project. A clean sync doesn't establish which data-loss or
+table rebuild protections apply during deployment.
+
 1. In **Source control** > **Changes**, select **Review changes**. Select
-   `Caldova_Gold` and compare **Last sync vs. workspace**. Look for this
-   block in the Git copy of [Caldova_Gold.sqlproj][project] but not in the
-   workspace copy:
-
-   ```xml
-   <ItemGroup>
-     <None Include="publishprofile.xml" />
-   </ItemGroup>
-   ```
-
-2. Compare the project and [publishprofile.xml][xml] on your branch with the
-   same sample revision you imported. If your initial copy omitted the
-   profile or its reference, restore the missing content through a reviewed
-   pull request. After the merge, update the workspace from Git. Review conflicts
-   or unrelated edits with the workspace owner. Don't overwrite them.
-3. If both files match the sample in Git, keep them intact. The profile
-   controls [Warehouse deployment settings][profile]. Don't commit the
-   removal or select **Undo** to clear the status. You can run the read-only
-   query below, but a matching table doesn't clear the Git change.
-4. Refresh **Source control**. If the reference still differs, stop and
+   `Caldova_Gold` and compare **Last sync vs. workspace**.
+2. Compare the [project][project], [table][table] and [item identity][identity]
+   on your branch with the same sample revision you imported. Stop if the
+   revision differs or you find custom rules. Don't commit or undo a change
+   just to clear the status.
+3. Refresh **Source control**. If the difference persists, stop and
    [contact Fabric support][support] through your organization. Include the synced
    commit ID, the comparison, and whether you can open **Settings** >
    **Deployment rules** in the Warehouse. **Deployment scripts** is a
@@ -169,14 +160,6 @@ Otherwise, check the project file as well as the table SQL. The
 **Updates** are empty. In Dev, continue with the schema check. In a feature
 workspace, return to the runbook. Until then, don't start another job,
 merge changes, or run a release.
-
-**Why keep the profile?** In a separate empty workspace, all 14 items
-stayed **Synced** after refresh when we used a Fabric-generated Warehouse
-project without the profile or its reference. The table SQL was unchanged.
-That test checked Git sync, not whether deployments retained the same
-data-loss and table rebuild protections. Don't remove either part from
-the sample to clear the status. A standard **Branch out** from the original
-project also showed the missing reference after refresh.
 
 ### Check the Warehouse before loading data
 
@@ -189,12 +172,12 @@ WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = 'monthly_recall_summary'
 ORDER BY ORDINAL_POSITION;
 ```
 
-Compare the seven columns with the [table definition][table]. If they match,
-skip `NB_Bootstrap_Warehouse`. The Git project already defines the table.
-If the table is missing, confirm you can view the schema and Dev is clean.
-Run the notebook once and check again. It creates a missing table but
-doesn't repair an existing one. If the columns differ or the query fails, stop. A capacity
-error such as `24801` doesn't mean the table is missing.
+Compare all eight columns with the [table definition][table]. The last is
+`aged_recall_count BIGINT NULL`. If they match, skip `NB_Bootstrap_Warehouse`.
+Run it once only if you can read the schema, Git is clean and the table
+is absent. Check again. The notebook can add a missing column, but don't
+use it to hide a mismatched import. Stop if the schema differs or the
+query fails. A capacity error doesn't mean the table is missing.
 
 Don't start the data pipeline yet. Its last activity refreshes the model
 you add next.
@@ -245,7 +228,7 @@ you add next.
 
 3. Open a pull request to `dev`. In the validation log, find
    `Changed workspace items:`. Expect the three folders you just staged,
-   not the five items from the later report exercise. After independent
+   not the items from the later report exercise. After independent
    approval and successful checks, merge it. In Dev, select **Update from
    Git**. Verify all 17
    [sample items](sample-manifest.json) and no pending changes.
@@ -254,10 +237,12 @@ you add next.
    with a fixed identity that can read that Warehouse. For the automated
    DAX check, avoid SSO and row-level security [limitations][query].
 5. Run `PL_Orchestrate_Recall_Medallion` with the defaults, then
-   `NB_Validate_Environment` in `gate` mode. Expect `PASS`, four total and
+   `NB_Validate_Environment` in `gate` mode with `EXPECTED_STATE` set to
+   `baseline`. Expect `PASS`, four total and
    three ongoing recalls. Open `Caldova_Drug_Recall_Overview`. On the
    **Recall Overview** page, check the totals with no filters. There's
-   no aging card yet.
+   no aging card yet. The measure exists, but its source column is null
+   until you enable the calculation.
 
 The pipeline passes the active library values to Bronze, runs Silver and
 Gold, then refreshes the local model once. Standalone Bronze post-actions
@@ -398,7 +383,7 @@ passed and releases are still disabled. [Run the change](RUNBOOK.md).
 
 [table]: workspace/Caldova_Gold.Warehouse/dbo/Tables/monthly_recall_summary.sql
 [project]: workspace/Caldova_Gold.Warehouse/Caldova_Gold.sqlproj
-[xml]: workspace/Caldova_Gold.Warehouse/publishprofile.xml
+[identity]: workspace/Caldova_Gold.Warehouse/.platform
 [runner]: scripts/release.py
 [profile]: https://learn.microsoft.com/fabric/data-warehouse/deployment-configurations
 [support]: https://learn.microsoft.com/power-bi/support/create-support-ticket#create-a-support-ticket

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.17.0/schema.json",
+  "name": "totalRecalls",
+  "position": {
+    "x": 20,
+    "y": 72,
+    "z": 7000,
+    "height": 90,
+    "width": 232,
+    "tabOrder": 7000
+  },
+  "visual": {
+    "visualType": "multiRowCard",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "monthly_recall_summary"
+                    }
+                  },
+                  "Property": "Total Recalls"
+                }
+              },
+              "queryRef": "monthly_recall_summary.Total Recalls",
+              "nativeQueryRef": "Total Recalls",
+              "displayName": "Total recalls"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

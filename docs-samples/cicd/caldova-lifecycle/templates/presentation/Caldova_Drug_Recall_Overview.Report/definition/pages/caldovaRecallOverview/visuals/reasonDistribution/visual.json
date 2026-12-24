@@ -1,0 +1,81 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.17.0/schema.json",
+  "name": "reasonDistribution",
+  "position": {
+    "x": 950,
+    "y": 190,
+    "z": 5000,
+    "height": 480,
+    "width": 310,
+    "tabOrder": 5000
+  },
+  "visual": {
+    "visualType": "clusteredBarChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "monthly_recall_summary"
+                    }
+                  },
+                  "Property": "reason_category"
+                }
+              },
+              "queryRef": "monthly_recall_summary.reason_category",
+              "nativeQueryRef": "reason_category",
+              "active": true,
+              "displayName": "Reason Category"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "monthly_recall_summary"
+                    }
+                  },
+                  "Property": "Total Recalls"
+                }
+              },
+              "queryRef": "monthly_recall_summary.Total Recalls",
+              "nativeQueryRef": "Total Recalls",
+              "displayName": "Total Recalls"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Recalls by reason category'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

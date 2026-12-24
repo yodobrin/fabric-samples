@@ -1,8 +1,6 @@
 """Exercise the feature-branch example offline, without changing the checkout."""
 
 import ast
-import base64
-import gzip
 import json
 import shutil
 import subprocess
@@ -11,12 +9,14 @@ import tempfile
 import unittest
 from itertools import combinations
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci
+
 MODEL = "Caldova_Recall_Model.SemanticModel/definition"
-REPORT = "Caldova_Drug_Recall_Overview.Report/report.json"
 GOLD = "NB_Gold_Publish.Notebook/notebook-content.py"
 BOOTSTRAP = "NB_Bootstrap_Warehouse.Notebook/notebook-content.py"
 TABLE = "Caldova_Gold.Warehouse/dbo/Tables/monthly_recall_summary.sql"
@@ -32,6 +32,12 @@ class ChangeTests(unittest.TestCase):
             shutil.copytree(ROOT / name, self.root / name, ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copyfile(ROOT / "sample-manifest.json", self.root / "sample-manifest.json")
         self.workspace = self.root / "workspace"
+        if not (self.workspace / MODEL / "expressions.tmdl").exists():
+            self.run_script(
+                "scripts/configure-presentation.py",
+                "--warehouse-id", "00000000-0000-0000-0000-000000000001",
+                "--warehouse-sql-endpoint", "example.datawarehouse.fabric.microsoft.com",
+            )
 
     def run_script(self, *args, success=True):
         result = subprocess.run(
@@ -47,11 +53,15 @@ class ChangeTests(unittest.TestCase):
             for path in (self.root / folder).rglob("*") if path.is_file()
         }
 
-    def test_requires_configured_presentation(self):
-        (self.workspace / MODEL / "expressions.tmdl").unlink(missing_ok=True)
+    def test_preview_setup_refuses_dev_and_uncommitted_edits(self):
+        subprocess.run(["git", "init", "-q", "-b", "dev"], cwd=self.root, check=True)
+        args = ("scripts/configure-presentation.py", "--preview-source-only",
+                "--warehouse-id", "00000000-0000-0000-0000-000000000002",
+                "--warehouse-sql-endpoint", "preview.datawarehouse.fabric.microsoft.com")
         before = self.snapshot()
-        error = self.run_script("examples/apply-change.py", success=False)
-        self.assertIn("configure-presentation.py", error)
+        self.assertIn("clean preview/", self.run_script(*args, success=False))
+        subprocess.run(["git", "switch", "-qc", "preview/owner"], cwd=self.root, check=True)
+        self.assertIn("clean preview/", self.run_script(*args, success=False))
         self.assertEqual(before, self.snapshot())
 
     def test_gold_write_is_transactional(self):
@@ -81,27 +91,29 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(connection.close.call_count, 2)
 
     def test_configured_and_enhanced_artifacts(self):
-        # On an enhanced branch, inspect the actual edited files instead of
-        # overwriting the presentation or applying the example twice.
-        if not (self.workspace / MODEL / "expressions.tmdl").exists():
-            self.run_script(
-                "scripts/configure-presentation.py",
-                "--warehouse-id", "00000000-0000-0000-0000-000000000001",
-                "--warehouse-sql-endpoint", "example.datawarehouse.fabric.microsoft.com",
-            )
-        if "aged_recall_count" not in (self.workspace / GOLD).read_text(encoding="utf-8"):
-            self.run_script("scripts/validate-package.py", "--configured")
-            before = self.snapshot()
-            self.run_script("examples/apply-change.py")
-            after = self.snapshot()
-            self.assertEqual(before.keys(), after.keys())
-            self.assertEqual(
-                {path for path in before if before[path] != after[path]},
-                {f"workspace/{path}" for path in (GOLD, TABLE, BOOTSTRAP, MODEL_TABLE, REPORT)},
-            )
         self.run_script("scripts/validate-package.py", "--configured")
         self.check_bootstrap()
         self.check_presentation()
+
+    def test_query_not_title_selects_the_aging_measure(self):
+        with patch.object(ci, "ROOT", self.root), patch.object(ci, "WORKSPACE", self.workspace):
+            if not ci.aging_card():
+                subprocess.run(["git", "apply", "-p2", "--directory=workspace",
+                                str(ROOT / "tests/fixtures/reader-change.patch")],
+                               cwd=self.root, check=True)
+            path = self.root / ci.aging_card()
+            card = json.loads(path.read_bytes())
+            values = card["visual"]["query"]["queryState"]["Values"]["projections"]
+            values[0]["field"]["Measure"]["Property"] = "Ongoing Recalls"
+            path.write_text(json.dumps(card))
+            with self.assertRaisesRegex(ValueError, "copied card"):
+                ci.aging_card()
+
+    def test_review_rejects_setup_or_incomplete_change(self):
+        card = "workspace/report/visual.json"
+        for paths in ([card], [ci.NOTEBOOK], [card, ci.NOTEBOOK, f"workspace/{MODEL}/expressions.tmdl"]):
+            with self.assertRaisesRegex(ValueError, "Review"):
+                ci.check_exercise("dev", paths, card)
 
     def check_bootstrap(self):
         sql = (self.workspace / TABLE).read_text(encoding="utf-8").split(";")[0].strip()
@@ -127,12 +139,10 @@ class ChangeTests(unittest.TestCase):
         self.assertIn("column aged_recall_count\n\t\tdataType: int64", model)
         self.assertIn("sourceColumn: aged_recall_count", model)
         self.assertIn("measure 'Ongoing 90+ Days' = SUM('monthly_recall_summary'[aged_recall_count])", model)
-        page = json.loads((self.workspace / REPORT).read_bytes())["sections"][0]
-        visuals = page["visualContainers"]
+        folder = self.workspace / ci.VISUALS
+        page = json.loads((folder.parent / "page.json").read_bytes())
+        visuals = [json.loads(path.read_bytes())["position"] for path in folder.glob("*/visual.json")]
         for visual in visuals:
-            position = json.loads(visual["config"])["layouts"][0]["position"]
-            for key in ("x", "y", "width", "height"):
-                self.assertEqual(visual[key], position[key])
             for axis, size in (("x", "width"), ("y", "height")):
                 self.assertGreaterEqual(visual[axis], 0)
                 self.assertGreater(visual[size], 0)
@@ -142,12 +152,3 @@ class ChangeTests(unittest.TestCase):
                 a["x"] + a["width"] <= b["x"] or b["x"] + b["width"] <= a["x"]
                 or a["y"] + a["height"] <= b["y"] or b["y"] + b["height"] <= a["y"]
             )
-        card, = [v for v in visuals if json.loads(v["config"])["name"] == "agedRecalls"]
-        visual = json.loads(card["config"])["singleVisual"]
-        self.assertEqual(visual["visualType"], "multiRowCard")
-        ref = "monthly_recall_summary.Ongoing 90+ Days"
-        self.assertEqual(visual["projections"]["Values"], [{"queryRef": ref}])
-        payload = json.loads(gzip.decompress(base64.b64decode(card["queryBinary"])))
-        query = payload["Commands"][0]["SemanticQueryDataShapeCommand"]["Query"]
-        self.assertEqual(query, visual["prototypeQuery"])
-        self.assertEqual(query["Select"][0]["Measure"]["Property"], "Ongoing 90+ Days")

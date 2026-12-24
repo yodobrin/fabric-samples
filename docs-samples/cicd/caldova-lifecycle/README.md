@@ -1,14 +1,15 @@
 ---
 title: "Microsoft Fabric CI/CD: From feature branch to production"
-date: 2026-12-23
+date: 2026-12-24
 status: preview
 tags: [fabric, cicd, deployment-pipelines]
 ---
 
 # Microsoft Fabric CI/CD: From feature branch to production
 
-Use Fabric Git integration to test a supplied Power BI report change in
-isolation. After review, use GitHub Actions or Azure Pipelines to call a
+Which ongoing recalls have been open for at least 90 days? Branch out
+from Dev, enable a calculation in a Fabric notebook and add a card to
+the Power BI report. After review, use GitHub Actions or Azure Pipelines to call a
 Fabric deployment pipeline and promote only the changed items.
 
 **You need a Microsoft Fabric account and access to a capacity.** Sign in
@@ -41,7 +42,7 @@ days old. B is 89. C was closed by a later report. D is open but appears
 only in the October window. The window filters **report date**; age uses
 **initiation date**.
 
-| Check | Dev and feature | Test and Production |
+| Check | Dev window and Preview | Test and Production |
 |---|---:|---:|
 | `VL_Caldova` start | Oct 1 | Nov 1 |
 | Bronze reports including reject | 6 | 5 |
@@ -67,7 +68,7 @@ of the workspace after the Dev Warehouse exists.
 | Seven notebooks | Resolve items, bootstrap, transform, refresh and verify |
 | Two data pipelines | Run the full load and model refresh, or refresh only the model |
 | `VL_Caldova` | Supply the active reporting window and record cap |
-| Two deployment plans | Illustrate dependencies and prepare the feature workspace |
+| Two deployment plans | Illustrate dependencies and prepare Preview |
 | Semantic model and report | Define measures and display the recall overview |
 
 A Deployment Plan orders work **inside** a workspace. The medallion data
@@ -108,6 +109,11 @@ intact. An item ID from a workspace URL isn't a Git logical ID.
 [bronze]: workspace/Caldova_Bronze.Lakehouse/.platform
 [ingest]: workspace/NB_Bronze_Ingest.Notebook/.platform
 [author]: https://learn.microsoft.com/fabric/cicd/deployment-plan/how-to-create-deployment-plan
+
+`Caldova_Drug_Recall_Overview` is a one-page report on drug recalls
+from the Caldova Gold Warehouse. It starts with the original visuals and
+a blank space for the new card. The Warehouse column and model measure
+are already in the baseline. Only the Gold notebook and report change.
 
 The code and synthetic fixture are covered by the MIT license in the
 `microsoft/fabric-samples` repository root.

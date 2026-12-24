@@ -28,6 +28,7 @@
 
 # Mode: "gate" or "compare".
 MODE = "gate"
+EXPECTED_STATE = "baseline"
 
 # gate mode: resolve by name through notebookutils. Never by hardcoded ID.
 GATE_CONTRACT = {
@@ -612,11 +613,15 @@ def run_derivability(bindings):
                 raise ValueError(f"unknown measure kind {kind!r} for '{out_name}'")
 
         columns = list(spec["group_by"]) + list(spec["measures"])
-        if "aged_recall_count" in gold.columns:
+        if EXPECTED_STATE == "baseline":
+            aggregations.append(F.lit(None).cast("long").alias("aged_recall_count"))
+        elif EXPECTED_STATE == "feature":
             # Independent cutoff for the fixed 2024-12-31 exercise.
             aged = F.col("is_ongoing") & (F.col("recall_initiation_date") <= F.lit("2024-10-02").cast("date"))
             aggregations.append(F.sum(F.when(aged, 1).otherwise(0)).alias("aged_recall_count"))
-            columns.append("aged_recall_count")
+        else:
+            raise ValueError(f"Unknown expected state: {EXPECTED_STATE}")
+        columns.append("aged_recall_count")
         expected = (
             silver
             .withColumn(spec["month_column"], F.trunc(spec["month_from"], "month"))

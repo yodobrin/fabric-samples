@@ -64,7 +64,7 @@ class Practice:
         self.remote = "reviewed"
         self.local_edit = False
         self.wrong_binding = False
-        self.aged = 1
+        self.aged = None
 
     def pages(self, path):
         if path == "pipeline/stages":
@@ -77,6 +77,8 @@ class Practice:
                         changes=[{"workspaceChange": "Modified"}] if self.local_edit else [])
         if path == "pipeline/deploy":
             self.deployments.append(body)
+            if self.aged is None:
+                self.aged = 1
             for row in self.items[body["targetStageId"]].values():
                 if any(i["sourceItemId"] == row["sourceItemId"] for i in body["items"]):
                     row["lastDeploymentTime"] = "released"
@@ -103,8 +105,8 @@ class Practice:
             raise AssertionError(path)
         return Mock(json=lambda: data)
 
-    def job(self, workspace, item, kind):
-        self.jobs.append((workspace, kind))
+    def job(self, workspace, item, kind, *, parameters=None):
+        self.jobs.append((workspace, kind, parameters))
         return item
 
 
@@ -120,6 +122,9 @@ class ReleaseTests(unittest.TestCase):
     def test_baseline_check_does_not_deploy_or_sync(self):
         self.api.head = self.api.remote = "baseline"
         r.baseline_check(self.api, "pipeline", ["Dev", "Test", "Production"], "baseline")
+        self.api.aged = 0
+        with self.assertRaisesRegex(ValueError, "Expected model results"):
+            r.baseline_check(self.api, "pipeline", ["Dev", "Test", "Production"], "baseline")
         self.api.remote = "newer"
         with self.assertRaisesRegex(ValueError, "Remote moved"):
             r.baseline_check(self.api, "pipeline", ["Dev", "Test", "Production"], "baseline")
@@ -160,7 +165,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.api.jobs, [])
 
     def test_stale_target_evidence_does_not_start_jobs(self):
-        self.api.items["Test"][r.MODEL]["lastDeploymentTime"] = "released"
+        self.api.items["Test"][r.REPORT]["lastDeploymentTime"] = "released"
         with self.assertRaisesRegex(ValueError, "fresh deployment"):
             self.promote()
         self.assertEqual(self.api.jobs, [])
@@ -172,12 +177,12 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(len(self.api.deployments), 2)
         for stage, request in zip(("Dev", "Test"), self.api.deployments):
             self.assertEqual({i["sourceItemId"] for i in request["items"]}, {
-                f"{stage}-{name}" for name in ("Caldova_Gold", "NB_Gold_Publish",
-                                              "NB_Bootstrap_Warehouse", "Caldova_Recall_Model",
-                                              "Caldova_Drug_Recall_Overview")
+                f"{stage}-{name}" for name in ("NB_Gold_Publish", "Caldova_Drug_Recall_Overview")
             })
-        self.assertEqual(self.api.jobs, [(s, kind) for s in ("Test", "Production")
-                                         for kind in ("RunNotebook", "Pipeline", "RunNotebook")])
+        parameters = {"EXPECTED_STATE": {"type": "string", "value": "feature"}}
+        self.assertEqual(self.api.jobs, [(s, kind, params) for s in ("Test", "Production")
+                                         for kind, params in (("Pipeline", None),
+                                                              ("RunNotebook", parameters))])
 
     def test_redeployment_invalidates_approval(self):
         receipt = self.promote()
@@ -238,7 +243,10 @@ class ReleaseTests(unittest.TestCase):
             Mock(json=lambda: {"status": "InProgress"}),
             Mock(json=lambda: {"status": "Completed"}),
         ])
-        self.assertEqual(api.job("test", "bootstrap", "RunNotebook"), job)
+        params = {"EXPECTED_STATE": {"type": "string", "value": "feature"}}
+        self.assertEqual(api.job("test", "bootstrap", "RunNotebook", parameters=params), job)
+        self.assertEqual(api.request.call_args_list[0].args[1],
+                         {"executionData": {"parameters": params}})
         self.assertEqual([c.args[0] for c in api.request.call_args_list],
                          [path + "RunNotebook/instances"] + [path + "instances/" + job] * 2)
 
