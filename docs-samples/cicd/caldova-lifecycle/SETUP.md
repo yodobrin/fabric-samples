@@ -288,20 +288,9 @@ Verify execution rights, model Read and Build, connection access, OneLake
 and Warehouse access. The runner must be able to deploy the selected item
 types. Check the identity used by notebook activities, not just the caller.
 
-The operator updates Dev from Git. The runner only reads [Git status][status]
-to verify the commit and check for pending changes. The operator's Git
-login doesn't carry over. Create or share a read-capable
-[Git provider connection][git] for the private repo. As the runner, set
-[My Git Credentials][credentials] in Dev to `ConfiguredConnection` with
-that connection ID. Automatic credentials don't work for service principals.
-Never put tokens in variables, YAML or Terraform state.
-
-The hosted baseline checks [the runner's Git settings][get-credentials]
-before it reads Git status. If the connection is missing, configure it
-as the release app. If Git status fails, use the Fabric error code and
-request ID, when available, to investigate. Check that the identity used
-by the connection can read the private repository. A successful Azure
-service connection test doesn't check Git access.
+For hosted releases, arrange [Git access in Dev](#give-the-release-app-git-access-in-dev)
+with the connection owner. The separate reader trial ends at pull request
+review and doesn't need a release app.
 
 Set these nonsecret variables in the chosen provider. Use the reviewed
 Terraform outputs and the commit ID of the verified baseline:
@@ -379,6 +368,58 @@ job time for Spark and restrict who can edit the pipeline and its checks.
 
 If you're setting up Dev, return to [the initial import](#import-the-base-items-once).
 
+### Give the release app Git access in Dev
+
+Dev is already connected to Git. The operator updates Dev. The release
+app only reads [Git status][status]. The operator's sign-in, a successful
+build and an Azure Pipelines service connection test don't give the app
+Git access. Keep `CALDOVA_ENABLED=false`.
+
+1. **Connection owner:** In Fabric, open **Settings** > **Manage connections
+   and gateways** > **Connections**. Find or create a [Git provider
+   connection][git] for the same private repository as Dev. For Azure Repos,
+   use [Azure DevOps - Source Control][ado-git], not the Azure Resource
+   Manager service connection or the Warehouse connection. Confirm that
+   the identity stored in the connection can read the repository.
+2. Select **Manage users** for that connection. Share it with the release
+   service principal as [User][share]. Use `runner_object_id` to identify
+   the app. Give the release engineer the Fabric connection ID, not a token
+   or password. Never put credentials in YAML, variables or Terraform state.
+3. **Release engineer:** Use the app's federated identity in an approved
+   setup job, not your personal sign-in. The Git APIs below require at
+   least **Contributor** in Dev. As the app, [get the connection][connection]
+   and confirm it matches Dev's repository. If you can't read it, stop
+   and check the share with its owner.
+4. As the app, call [Update My Git Credentials][credentials] once for Dev.
+   Use `PATCH /v1/workspaces/{devWorkspaceId}/git/myGitCredentials` with
+   the following body. Replace the placeholder with the Fabric connection
+   ID. `Automatic` doesn't work for service principals. This step selects
+   the connection for this caller only. Don't reconnect or initialize Dev.
+
+   ```json
+   {
+     "source": "ConfiguredConnection",
+     "connectionId": "<fabric-connection-id>"
+   }
+   ```
+
+**Verify without deploying.** Use the same app for both reads. The
+manual baseline checks for a configured connection with a nonempty ID.
+It doesn't select the connection or compare the ID with the owner's ID.
+
+1. [Get My Git Credentials][get-credentials] (`GET` on the same path)
+   must return `ConfiguredConnection` and the expected connection ID.
+   If the hosted check says the runner needs a configured Git connection,
+   it stopped before reading Git status. Check which app and workspace
+   you used for setup.
+2. Call [Get Status][status] for Dev when no update is running. For HTTP
+   `202`, wait for the operation to succeed and retrieve its result.
+   A status result confirms read access. If the call fails, check repository
+   access and use the Fabric error code and request ID when available.
+3. To proceed, `workspaceHead` and `remoteCommitHash` must both match the
+   reviewed `dev` commit and `changes` must be empty. Otherwise, stop and
+   have the operator review the differences. Don't discard workspace edits.
+
 ### Exercise the selected identity
 
 On configured `dev`, choose **Run workflow** in *Caldova practice release*
@@ -401,6 +442,9 @@ passed and releases are still disabled. [Run the change](RUNBOOK.md).
 [binding]: https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process
 [rules]: https://learn.microsoft.com/fabric/cicd/deployment-pipelines/create-rules
 [git]: https://learn.microsoft.com/fabric/cicd/git-integration/git-automation
+[ado-git]: https://learn.microsoft.com/fabric/cicd/git-integration/automate-git-integration-with-service-principal#connect-an-existing-workspace-to-use-service-principal
+[share]: https://learn.microsoft.com/rest/api/fabric/core/connections/add-connection-role-assignment
+[connection]: https://learn.microsoft.com/rest/api/fabric/core/connections/get-connection
 [credentials]: https://learn.microsoft.com/rest/api/fabric/core/git/update-my-git-credentials
 [get-credentials]: https://learn.microsoft.com/rest/api/fabric/core/git/get-my-git-credentials
 [status]: https://learn.microsoft.com/rest/api/fabric/core/git/get-status
