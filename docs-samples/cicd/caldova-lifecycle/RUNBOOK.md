@@ -123,8 +123,10 @@ reject, restore the reviewed content, retest and request fresh approval.
   results, approval outcome and report evidence privately. Confirm a
   rejected approval leaves Production unchanged. A local pass doesn't
   verify hosted YAML execution, workload identities or report rendering.
-- Disable releases after the exercise. Preserve your work. Remove Preview
-  only if you created it for disposal. Follow [cleanup](infra/terraform/README.md#clean-up).
+- Disable releases after the exercise. Preserve your work. Disconnect
+  Preview. If Terraform created it, let Terraform remove it during
+  [cleanup](infra/terraform/README.md#clean-up). Otherwise, remove Preview
+  manually only if you created it for disposal.
   Disconnect Dev yourself only if you connected it manually.
   Remove practice-only connections and identity grants you created manually.
 

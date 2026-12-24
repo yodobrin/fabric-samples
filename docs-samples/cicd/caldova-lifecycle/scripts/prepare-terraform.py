@@ -1,0 +1,85 @@
+"""Prepare a private Terraform directory from a pushed Caldova Azure Repos clone."""
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+from uuid import UUID
+
+
+SOURCE = Path(__file__).resolve().parents[1] / "infra" / "terraform"
+
+
+def repository(url, branch):
+    remote = urlsplit(url)
+    parts = [unquote(part) for part in remote.path.strip("/").split("/")]
+    if (
+        remote.scheme != "https" or remote.hostname != "dev.azure.com"
+        or remote.password is not None or remote.query or remote.fragment
+        or len(parts) != 4 or parts[2] != "_git"
+        or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]*", parts[0])
+        or any(not part.strip() or "/" in part for part in parts)
+    ):
+        raise SystemExit("Use the Azure Repos HTTPS clone URL on dev.azure.com without a token.")
+    return dict(provider="AzureDevOps", organization=parts[0], project=parts[1],
+                repository=parts[3], branch=branch)
+
+
+def read(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def main():
+    root = Path.cwd()
+    target = root.parent / "caldova-infra"
+    if not (root / "sample-manifest.json").is_file() or read("git", "rev-parse", "--show-prefix"):
+        raise SystemExit("Run from the root of the private Caldova clone.")
+    if target.exists() or any((root / "infra/terraform").glob("*.tfstate*")):
+        raise SystemExit("Existing setup found. Check the original Terraform directory and state first.")
+    branch = read("git", "branch", "--show-current")
+    if branch not in ("lab/start", "dev"):
+        raise SystemExit("Start from lab/start or dev, not a feature branch.")
+    if read("git", "status", "--porcelain", "--untracked-files=no"):
+        raise SystemExit("Tracked files changed. Review git status before preparing the import.")
+    git = repository(read("git", "remote", "get-url", "origin"), branch)
+    head = read("git", "rev-parse", "HEAD")
+    ref = f"refs/heads/{branch}"
+    if read("git", "ls-remote", "--heads", "origin", ref) != f"{head}\t{ref}":
+        raise SystemExit("The remote branch must match your local commit. Check the initial push.")
+    try:
+        tenant = str(UUID(read("az", "account", "show", "--query", "tenantId", "-o", "tsv")))
+    except ValueError as exc:
+        raise SystemExit("Azure CLI didn't return a valid tenant. Check your sign-in.") from exc
+    print(f"Azure CLI tenant: {tenant}")
+    print(f"Dev source: {git['organization']}/{git['project']}/{git['repository']} "
+          f"on {branch} at /workspace ({head})")
+    print("If the tenant or source is wrong, press Ctrl+C.")
+    capacity = input("Existing Fabric capacity name: ").strip()
+    prefix = input("Unique name prefix for the practice environment: ").strip()
+    if not capacity or not prefix:
+        raise SystemExit("Enter both a capacity name and a unique prefix.")
+    names = {}
+    for role in ("Dev", "Preview", "Test", "Production"):
+        default = f"{prefix} {role}"
+        names[role] = input(f"{role} workspace [{default}]: ").strip() or default
+    if len({name.casefold() for name in names.values()}) != len(names):
+        raise SystemExit("Choose a different name for each workspace.")
+
+    variables = dict(tenant_id=tenant, capacity_name=capacity, name_prefix=prefix,
+                     workspace_names=names, dev_git=git)
+    target.mkdir(mode=0o700)
+    for name in ("main.tf", ".terraform.lock.hcl", ".gitignore"):
+        shutil.copyfile(SOURCE / name, target / name)
+    (target / "terraform.tfvars.json").write_text(json.dumps(variables, indent=2) + "\n")
+    print(f"Prepared {target}. No resources created. Keep this directory private for cleanup.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except FileNotFoundError as exc:
+        raise SystemExit(f"Required tool or file not found: {exc.filename}") from exc
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(f"{exc.cmd[0]} failed. Check your sign-in and repository access.") from exc

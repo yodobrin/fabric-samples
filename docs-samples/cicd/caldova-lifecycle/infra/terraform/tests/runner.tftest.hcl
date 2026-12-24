@@ -27,6 +27,83 @@ variables {
   }
 }
 
+run "named_reader_environment" {
+  command = apply
+  variables {
+    capacity_id     = null
+    capacity_name   = "practice"
+    workspace_names = { Dev = "Shared", Preview = "Isolated", Test = "QA", Production = "Demo" }
+    dev_git = {
+      provider     = "AzureDevOps"
+      organization = "example"
+      project      = "Practice project"
+      repository   = "caldova"
+      branch       = "lab/start"
+    }
+  }
+  override_data {
+    target = data.fabric_capacity.practice
+    values = { id = "00000000-0000-0000-0000-000000000002", state = "Active" }
+  }
+  override_resource {
+    target = fabric_workspace.practice["Dev"]
+    values = { id = "00000000-0000-0000-0000-000000000007" }
+  }
+  override_resource {
+    target = fabric_workspace.practice["Test"]
+    values = { id = "00000000-0000-0000-0000-000000000008" }
+  }
+  override_resource {
+    target = fabric_workspace.practice["Production"]
+    values = { id = "00000000-0000-0000-0000-000000000009" }
+  }
+  override_resource {
+    target = fabric_workspace.preview[0]
+    values = { id = "00000000-0000-0000-0000-000000000010" }
+  }
+  override_resource {
+    target = azuread_application.runner[0]
+    values = { client_id = "00000000-0000-0000-0000-000000000011" }
+  }
+  override_resource {
+    target = azuread_service_principal.runner[0]
+    values = { object_id = "00000000-0000-0000-0000-000000000012" }
+  }
+  assert {
+    condition = (
+      length(output.workspace_ids) == 4 &&
+      output.workspace_ids.Preview == fabric_workspace.preview[0].id &&
+      fabric_workspace.preview[0].display_name == "Isolated" &&
+      fabric_workspace.preview[0].capacity_id == data.fabric_capacity.practice.id &&
+      alltrue([for key, ws in fabric_workspace.practice :
+        ws.display_name == var.workspace_names[key] && ws.capacity_id == data.fabric_capacity.practice.id
+      ]) &&
+      [for s in fabric_deployment_pipeline.practice.stages : s.workspace_id] ==
+      [output.workspace_ids.Dev, output.workspace_ids.Test, output.workspace_ids.Production] &&
+      !contains(keys(fabric_workspace_role_assignment.runner), "Preview") &&
+      length(fabric_workspace_git.dev) == 1 &&
+      fabric_workspace_git.dev[0].workspace_id == output.workspace_ids.Dev &&
+      fabric_workspace_git.dev[0].git_provider_details.branch_name == "lab/start" &&
+      fabric_workspace_git.dev[0].git_provider_details.directory_name == "/workspace"
+    )
+    error_message = "Import lab/start into Dev only. Keep Preview out of the pipeline and runner grants."
+  }
+}
+
+run "duplicate_workspace_names" {
+  command = plan
+  variables {
+    workspace_names = { Dev = "Shared", Preview = "SHARED", Test = "QA", Production = "Demo" }
+  }
+  expect_failures = [var.workspace_names]
+}
+
+run "conflicting_capacity_inputs" {
+  command = plan
+  variables { capacity_name = "other" }
+  expect_failures = [data.fabric_capacity.practice]
+}
+
 run "github_connection" {
   command = plan
   variables {
@@ -113,7 +190,7 @@ run "manual_connection" {
     dev_git = null
   }
   assert {
-    condition     = length(fabric_workspace_git.dev) == 0 && length(fabric_workspace.practice) == 3
+    condition     = length(fabric_workspace_git.dev) == 0 && length(fabric_workspace.practice) == 3 && length(fabric_workspace.preview) == 0
     error_message = "Manual setup must keep all stage workspaces without managing Git."
   }
 }

@@ -1,6 +1,12 @@
-tenant_id   = "<practice-tenant-guid>"
-capacity_id = "<existing-fabric-capacity-guid>"
-name_prefix = "Caldova Practice"
+tenant_id     = "<practice-tenant-guid>"
+capacity_name = "<existing-fabric-capacity-name>"
+name_prefix   = "Caldova Practice"
+workspace_names = {
+  Dev        = "Caldova Practice Dev"
+  Preview    = "Caldova Practice Preview"
+  Test       = "Caldova Practice Test"
+  Production = "Caldova Practice Production"
+}
 
 # Use the private repository you populated before provisioning, not the sample fork.
 # For manual setup, replace the entire block with: dev_git = null
@@ -9,4 +15,5 @@ dev_git = {
   organization = "<organization-name>"
   project      = "<project-name>"
   repository   = "<repository-name>"
+  branch       = "dev"
 }

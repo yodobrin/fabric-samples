@@ -81,20 +81,21 @@ to create and push a branch, contribute to pull requests and view builds.
 
 Work from your private checkout on `dev`. Use Git 2.30 or later, Python
 3.11, Terraform 1.8 or later (below 2.0) and Azure CLI. If `python`
-doesn't start Python 3.11, use `python3.11` in Bash or `py -3.11` in
+doesn't start Python 3.11, use `python3` or `python3.11` in Bash or `py -3.11` in
 PowerShell 7.2 or later. The hosted jobs install the test dependencies.
 
 ### Provision the workspaces
 
 Before you plan, confirm that the practice group can use Fabric Git
 integration and deployment plans. For GitHub, check that the tenant
-also allows syncing with GitHub repositories. You'll need permission
-to create a separate workspace for branch-out.
+also allows syncing with GitHub repositories.
 
 Follow [Terraform setup](infra/terraform/README.md), starting with local
-validation. Before you plan, set `dev_git` to your private repository or
-`null` for manual setup. Review the plan for three workspaces on your
+validation. For Azure Repos, run `python scripts/prepare-terraform.py`
+from the clone root and use `../caldova-infra` for Terraform. For GitHub,
+use the variables example in `infra/terraform`. Review four workspaces on your
 existing capacity, a deployment pipeline and a dedicated release identity.
+Keep Preview outside the pipeline and empty until branch-out.
 The example also requests an initial Git sync. Approve that connection
 only when the same plan creates Dev. Verify the import before continuing.
 After approved provisioning, check the assignments and save the Terraform

@@ -1,20 +1,24 @@
 ---
 title: Prepare the Caldova practice workspaces
-date: 2026-12-23
+date: 2026-12-24
 status: preview
 tags: [fabric, terraform, cicd, entra]
 ---
 
 # Prepare the Caldova practice workspaces
 
-This configuration creates three workspaces on **one existing capacity**
-and assigns them to `Caldova Practice Pipeline` in this order:
+The named setup creates four workspaces on **one existing capacity**.
+It assigns three of them to `Caldova Practice Pipeline` in this order:
 
 | Stage | Default workspace |
 | --- | --- |
 | Dev | Caldova Practice Dev |
 | Test | Caldova Practice Test |
 | Production | Caldova Practice Production |
+
+**Preview** stays empty, outside the pipeline and without release app
+access. Select it when you branch out with a deployment plan. Don't
+create workspaces in the portal before running Terraform.
 
 By default, Terraform also registers **Caldova Practice Release** in
 Microsoft Entra ID and creates its service principal. This is the identity
@@ -76,10 +80,40 @@ Your account also needs permission to create and own an [app registration][app]
 and [service principal][sp]. Use the same operator for subsequent runs:
 Terraform sets that account as owner of both objects.
 
-**Inputs:** Copy `terraform.tfvars.example` to `terraform.tfvars`. Set
-`tenant_id` to the practice directory ID and `capacity_id` to the Fabric
-capacity GUID, not its Azure resource path. Choose a unique `name_prefix`.
-Keep variables, plans and state private and out of Git.
+## Name your workspaces
+
+**Azure Repos, new installation:** From the root of your clean private
+clone, after pushing the sample, run:
+
+```sh
+python scripts/prepare-terraform.py
+```
+
+The helper reads your Azure CLI tenant and HTTPS `origin` on `dev.azure.com`.
+Check the displayed tenant, repository and branch. Use `dev` for the
+protected release or `lab/start` only for the review exercise. Enter
+the existing capacity name and a unique prefix. Press Enter to accept
+each suggested workspace name or type another name. The prefix also
+names the pipeline and release app.
+
+The helper creates `../caldova-infra` beside the clone, not in Git.
+It writes the configuration, provider lock and `terraform.tfvars.json`,
+not cloud resources. Use **that directory** for all Terraform commands
+including recovery and cleanup. Don't run the helper again or apply a
+second configuration. Continue at [Review the plan](#review-the-plan-before-you-apply).
+
+**GitHub or custom inputs:** Instead, work in `infra/terraform`. Copy
+`terraform.tfvars.example` to `terraform.tfvars`. Set `tenant_id` to the
+practice directory ID, `capacity_name` to the existing capacity name,
+`name_prefix` to a unique prefix and `workspace_names` to four unique
+names. For ID lookup, replace `capacity_name` with `capacity_id` (the
+Fabric capacity GUID, not its Azure resource path). Keep variables,
+plans and state private and out of Git.
+
+**Existing installations:** Keep your original inputs and state. Omitting
+`workspace_names` retains the three stage workspaces and prefix-based
+names. Don't change the branch, add Preview or switch directories as
+part of an existing deployment.
 
 If your organization manages the identity separately, set `runner_object_id`
 to the dedicated **enterprise application object ID** in that tenant.
@@ -141,8 +175,10 @@ terraform plan -out=practice.tfplan
 terraform show practice.tfplan
 ```
 
-Check the tenant, active capacity, operator and names. A new installation
-only adds resources. For Terraform-managed Git, expect one
+Check the tenant, active capacity, operator and names. The new Azure Repos
+setup adds 12 resources, with no changes or deletions. Expect four new
+workspaces, one pipeline, the release app and service principal, four
+role assignments and one Dev Git connection. For Terraform-managed Git, expect one
 `fabric_workspace_git.dev[0]` for Dev. Verify the private repository,
 branch, folder, `PreferRemote` and `allow_override_items = true`.
 Approve the Git resource only if the same plan creates Dev. If Dev
@@ -170,7 +206,8 @@ and check `terraform output`:
 - `runner_client_id` and `runner_tenant_id` identify the app and directory
   for federation. The client ID output is absent for an existing identity.
 - `runner_object_id` identifies the enterprise application for Fabric access.
-- `workspace_ids` and `stage_ids` map stage names to IDs.
+- `workspace_ids` includes Preview for the named setup. `stage_ids`
+  includes only Dev, Test and Production.
   `deployment_pipeline_id` identifies the pipeline.
 
 ### If Git setup fails
@@ -188,7 +225,7 @@ if Terraform didn't save the connection in state.
   the workspace and state before continuing.
 - **Dev is connected but `fabric_workspace_git.dev[0]` isn't in state.**
   Don't reconnect. This provider version doesn't support `terraform import`
-  for the connection. Confirm the private repository, `dev` branch, and
+  for the connection. Confirm the private repository, the selected branch, and
   `/workspace` folder. Set `dev_git = null` and verify a new plan proposes
   no Git changes. Keep this connection manual through cleanup.
 - **Dev is connected and Terraform tracks it.** Keep `dev_git` unchanged.
@@ -230,7 +267,8 @@ the new service principal. Don't start over or reuse the original plan.
 
 ## Verify the Dev import
 
-For Azure Pipelines, use the separate [Azure DevOps setup](azure-devops/README.md)
+For `lab/start`, return to **Try it**. Don't configure a hosted release.
+For Azure Pipelines on `dev`, use the separate [Azure DevOps setup](azure-devops/README.md)
 before the first setup merge. Skip it for GitHub Actions.
 Return to the private repository root and [build Dev][build].
 Keep releases disabled. [Runner setup][runner] covers federation,
@@ -238,6 +276,9 @@ tenant settings, connections, and Azure permissions.
 
 ## Clean up
 
+Use the original state directory. Save changes and disconnect the Preview
+branch in Fabric if you connected it during branch-out. Let Terraform
+remove the Preview workspace it created. Don't remove it manually.
 Disable releases and wait for all runs to finish. If you used the
 [Azure DevOps configuration](azure-devops/README.md#clean-up), destroy
 its resources first. Remove any manually configured service connection or

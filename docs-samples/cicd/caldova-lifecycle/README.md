@@ -25,6 +25,9 @@ replaces tables, even in the practice workspace named Production.
 
 ## Start here
 
+- **Using Try it on `lab/start`?** Stay in that guide. Use the same
+  [named setup](infra/terraform/README.md#name-your-workspaces) and
+  stop at pull request review. Don't switch to `dev` or configure a release.
 - **First time?** [Set up the practice environment](SETUP.md).
   [Terraform](infra/terraform/README.md#choose-how-to-connect-dev)
   requests an initial sync of `/workspace` from the protected `dev`

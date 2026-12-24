@@ -36,11 +36,41 @@ variable "tenant_id" {
 variable "capacity_id" {
   description = "Fabric capacity GUID of the existing active practice capacity."
   type        = string
-  nullable    = false
+  default     = null
 
   validation {
-    condition     = can(regex("(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", var.capacity_id))
+    condition     = var.capacity_id == null || can(regex("(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", var.capacity_id))
     error_message = "Use the capacity GUID, not an Azure resource path."
+  }
+}
+
+variable "capacity_name" {
+  description = "Display name of the existing practice capacity, instead of capacity_id."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.capacity_name == null ? true : trimspace(var.capacity_name) != ""
+    error_message = "Enter the name of an existing Fabric capacity."
+  }
+}
+
+variable "workspace_names" {
+  description = "Exact workspace names. Omit for legacy installations with only stage workspaces."
+  type = object({
+    Dev        = string
+    Preview    = string
+    Test       = string
+    Production = string
+  })
+  default = null
+
+  validation {
+    condition = var.workspace_names == null ? true : try(
+      alltrue([for name in var.workspace_names : trimspace(name) == name && name != ""]) &&
+      length(distinct([for name in var.workspace_names : lower(name)])) == 4, false
+    )
+    error_message = "Use four distinct, nonempty workspace names without surrounding spaces."
   }
 }
 
@@ -50,6 +80,7 @@ variable "dev_git" {
   type = object({
     provider      = string
     repository    = string
+    branch        = optional(string, "dev")
     organization  = optional(string)
     project       = optional(string)
     owner         = optional(string)
@@ -58,6 +89,7 @@ variable "dev_git" {
 
   validation {
     condition = var.dev_git == null ? true : (
+      (var.dev_git.branch == "dev" || (var.dev_git.provider == "AzureDevOps" && var.dev_git.branch == "lab/start")) &&
       try(trimspace(var.dev_git.repository) != "" && !can(regex("[/<>]", var.dev_git.repository)), false) &&
       (var.dev_git.provider == "AzureDevOps" ? (
         try(trimspace(var.dev_git.organization) != "" && !can(regex("[/<>]", var.dev_git.organization)), false) &&
@@ -73,7 +105,7 @@ variable "dev_git" {
         "(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", var.dev_git.connection_id
       )))
     )
-    error_message = "Enter a repository name and either AzureDevOps with organization and project, or GitHub with owner and Fabric connection_id (GUID). For manual setup, set dev_git = null."
+    error_message = "Use dev (or lab/start for the Azure Repos trial), a repository name and either AzureDevOps with organization and project, or GitHub with owner and Fabric connection_id (GUID). For manual setup, set dev_git = null."
   }
 }
 
@@ -111,9 +143,14 @@ data "azuread_client_config" "operator" {
 }
 
 data "fabric_capacity" "practice" {
-  id = var.capacity_id
+  id           = var.capacity_id
+  display_name = var.capacity_name
 
   lifecycle {
+    precondition {
+      condition     = (var.capacity_id == null) != (var.capacity_name == null)
+      error_message = "Set exactly one of capacity_name and capacity_id."
+    }
     postcondition {
       condition     = self.state == "Active"
       error_message = "Select an active Fabric capacity in the practice tenant."
@@ -144,7 +181,14 @@ resource "azuread_service_principal" "runner" {
 # The operator runs Terraform and receives Admin on creation.
 resource "fabric_workspace" "practice" {
   for_each     = toset(local.stages)
-  display_name = "${var.name_prefix} ${each.key}"
+  display_name = var.workspace_names == null ? "${var.name_prefix} ${each.key}" : var.workspace_names[each.key]
+  capacity_id  = data.fabric_capacity.practice.id
+}
+
+# Preview is a developer workspace, never a release stage or a runner grant.
+resource "fabric_workspace" "preview" {
+  count        = var.workspace_names == null ? 0 : 1
+  display_name = var.workspace_names.Preview
   capacity_id  = data.fabric_capacity.practice.id
 }
 
@@ -165,7 +209,7 @@ resource "fabric_workspace_git" "dev" {
     project_name      = var.dev_git.project
     owner_name        = var.dev_git.owner
     repository_name   = var.dev_git.repository
-    branch_name       = "dev"
+    branch_name       = var.dev_git.branch
     directory_name    = "/workspace"
   }
   git_credentials = {
@@ -216,7 +260,10 @@ output "runner_object_id" {
 }
 
 output "workspace_ids" {
-  value = { for name, workspace in fabric_workspace.practice : name => workspace.id }
+  value = merge(
+    { for name, workspace in fabric_workspace.practice : name => workspace.id },
+    { for workspace in fabric_workspace.preview : "Preview" => workspace.id }
+  )
 }
 
 output "deployment_pipeline_id" {
