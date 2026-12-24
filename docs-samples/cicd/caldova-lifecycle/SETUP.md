@@ -296,6 +296,13 @@ login doesn't carry over. Create or share a read-capable
 that connection ID. Automatic credentials don't work for service principals.
 Never put tokens in variables, YAML or Terraform state.
 
+The hosted baseline checks [the runner's Git settings][get-credentials]
+before it reads Git status. If the connection is missing, configure it
+as the release app. If Git status fails, use the Fabric error code and
+request ID, when available, to investigate. Check that the identity used
+by the connection can read the private repository. A successful Azure
+service connection test doesn't check Git access.
+
 Set these nonsecret variables in the chosen provider. Use the reviewed
 Terraform outputs and the commit ID of the verified baseline:
 
@@ -352,10 +359,14 @@ Dev operator and an exclusive lock. The approval pauses the `Release`
 stage before Test. The manual `Baseline` stage doesn't use this environment.
 The lock covers the release stage, including its manual validation.
 
-**For either setup:** The Azure CLI task selects the subscription before
+**For either Azure Pipelines setup:** Save the variables in the pipeline
+editor under **Variables**. Leave queue-time overrides off. Don't enter
+the workspace and deployment pipeline IDs when you select **Run pipeline**.
+
+The Azure CLI task selects the subscription before
 it calls Fabric. Have an Azure role administrator grant the service principal
-read access at the narrowest approved scope, such as **Reader** on a dedicated
-practice resource group. Terraform doesn't grant Azure roles. Verify the
+read access at the narrowest approved scope, such as **Reader** on the
+practice Fabric capacity resource. Terraform doesn't grant Azure roles. Verify the
 connection. If verification fails, check the scope with the administrator
 rather than granting subscription-wide write access.
 
@@ -391,6 +402,7 @@ passed and releases are still disabled. [Run the change](RUNBOOK.md).
 [rules]: https://learn.microsoft.com/fabric/cicd/deployment-pipelines/create-rules
 [git]: https://learn.microsoft.com/fabric/cicd/git-integration/git-automation
 [credentials]: https://learn.microsoft.com/rest/api/fabric/core/git/update-my-git-credentials
+[get-credentials]: https://learn.microsoft.com/rest/api/fabric/core/git/get-my-git-credentials
 [status]: https://learn.microsoft.com/rest/api/fabric/core/git/get-status
 [query]: https://learn.microsoft.com/rest/api/power-bi/datasets/execute-queries-in-group
 [oidc]: https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect

@@ -36,6 +36,55 @@ class IdentityTests(unittest.TestCase):
         r.runner_credential()
         self.assertEqual(credential.call_args.kwargs["service_connection_id"], "connection")
 
+    @patch("release.runner_credential")
+    def test_git_status_error_reports_only_diagnostic_fields(self, credential):
+        client = r.Client()
+        response = Mock(status_code=400, headers={})
+        request_id = str(uuid4())
+        response.json.return_value = {"errorCode": "GitProviderError", "requestId": request_id,
+                                      "message": "private details"}
+        with patch.object(client.session, "request", return_value=response) as request:
+            expected = f"HTTP 400 .*GitProviderError, requestId={request_id}"
+            with self.assertRaisesRegex(RuntimeError, expected) as raised:
+                r.verify_dev(client, "private-workspace", "reviewed")
+            self.assertNotIn("private", str(raised.exception))
+            request.assert_called_once()
+            response.status_code = 403
+            response.json.side_effect = ValueError("private details")
+            response.headers["RequestId"] = request_id
+            with self.assertRaisesRegex(PermissionError, f"HTTP 403 .*requestId={request_id}"):
+                r.verify_dev(client, "private-workspace", "reviewed")
+            response.headers["RequestId"] = "invalid\nprivate details"
+            with self.assertRaisesRegex(PermissionError, "HTTP 403 .*no diagnostic code"):
+                r.verify_dev(client, "private-workspace", "reviewed")
+
+    @patch("release.runner_credential")
+    def test_async_git_errors_keep_safe_context_through_result(self, credential):
+        client = r.Client()
+        client.wait = Mock()
+        operation = str(uuid4())
+        request_id = str(uuid4())
+        accepted = Mock(status_code=202, headers={"x-ms-operation-id": operation})
+        done = Mock(status_code=200, headers={})
+        done.json.return_value = {"status": "Succeeded"}
+        failure = Mock(status_code=200, headers={"x-ms-request-id": request_id})
+        error = {"errorCode": "GitProviderError", "message": "private details"}
+        failure.json.return_value = {"status": "Failed", "error": error}
+        denied = Mock(status_code=403, headers={"RequestId": request_id})
+        denied.json.return_value = error
+        for responses, kind in (([accepted, failure], RuntimeError),
+                                ([accepted, denied], PermissionError),
+                                ([accepted, done, denied], PermissionError)):
+            with patch.object(client.session, "request", side_effect=responses) as request:
+                expected = f"Fabric Git status: .*GitProviderError, requestId={request_id}"
+                with self.assertRaisesRegex(kind, expected) as raised:
+                    r.verify_dev(client, "private-workspace", "reviewed")
+                self.assertNotIn("private", str(raised.exception))
+                self.assertNotIn(operation, str(raised.exception))
+                self.assertEqual(request.call_count, len(responses))
+                if done in responses:
+                    self.assertEqual(request.call_args.args[1], r.FABRIC + f"operations/{operation}/result")
+
 
 class Practice:
     def __init__(self):
@@ -63,6 +112,7 @@ class Practice:
         self.head = "reviewed"
         self.remote = "reviewed"
         self.local_edit = False
+        self.git_credentials = {"source": "ConfiguredConnection", "connectionId": "practice"}
         self.wrong_binding = False
         self.aged = None
 
@@ -72,6 +122,8 @@ class Practice:
         return [row.copy() for row in self.items[path.split("/")[2]].values()]
 
     def call(self, path, body=None, **kwargs):
+        if path == "workspaces/Dev/git/myGitCredentials" and body is None:
+            return self.git_credentials
         if path == "workspaces/Dev/git/status" and body is None:
             return dict(remoteCommitHash=self.remote, workspaceHead=self.head,
                         changes=[{"workspaceChange": "Modified"}] if self.local_edit else [])
@@ -140,6 +192,22 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.api.jobs, [])
         self.api.head = "reviewed"
         self.assertEqual(self.promote()["manifest"], self.manifest)
+
+    def test_hosted_baseline_checks_runner_connection_before_status(self):
+        for env in ({"TF_BUILD": "True"}, {"GITHUB_ACTIONS": "true"}):
+            with patch.dict("os.environ", env, clear=True):
+                for source in ("None", "Automatic", "ConfiguredConnection"):
+                    self.api.git_credentials = {"source": source}
+                    with patch.object(self.api, "call", wraps=self.api.call) as call:
+                        with self.assertRaisesRegex(ValueError, "as the release app"):
+                            r.baseline_check(self.api, "pipeline", ["Dev", "Test", "Production"], "reviewed")
+                        call.assert_called_once_with("workspaces/Dev/git/myGitCredentials")
+                self.api.git_credentials["connectionId"] = "practice"
+                self.api.local_edit = True
+                with self.assertRaisesRegex(ValueError, "isn't clean"):
+                    r.baseline_check(self.api, "pipeline", ["Dev", "Test", "Production"], "reviewed")
+        self.assertEqual(self.api.deployments, [])
+        self.assertEqual(self.api.jobs, [])
 
     def test_denied_git_status_cannot_promote(self):
         with patch.object(self.api, "call", side_effect=PermissionError("Git status denied")) as call:

@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import time
 from urllib.parse import urlsplit
@@ -30,6 +31,33 @@ REQUIRED = SELECTION | {
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def git_error(response, operation):
+    # Don't print the provider message, connection details or workspace URL.
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    error = payload.get("error")
+    if not isinstance(error, dict):
+        error = payload
+    details = []
+    code = error.get("errorCode")
+    if isinstance(code, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,99}", code):
+        details.append(code)
+    request_id = (error.get("requestId") or payload.get("requestId") or response.headers.get("RequestId")
+                  or response.headers.get("x-ms-request-id"))
+    if isinstance(request_id, str) and re.fullmatch(
+            r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", request_id):
+        details.append(f"requestId={request_id}")
+    reason = f"HTTP {response.status_code}" if response.status_code >= 400 else "operation failed"
+    diagnostic = ", ".join(details) or "no diagnostic code returned"
+    message = (f"Fabric Git {operation}: {reason} ({diagnostic}). Check the runner's "
+               "Dev Git connection and repository read access. See SETUP.md.")
+    return PermissionError(message) if response.status_code in (401, 403) else RuntimeError(message)
 
 
 def runner_credential():
@@ -75,19 +103,22 @@ class Client:
             raise TimeoutError("Check run history before retrying. Operation may still be running.")
         time.sleep(delay)
 
-    def request(self, path, body=None, *, power_bi=False):
+    def request(self, path, body=None, *, power_bi=False, git_operation=None):
         base = POWER_BI if power_bi else FABRIC
         scope = ("https://analysis.windows.net/powerbi/api" if power_bi
                  else "https://api.fabric.microsoft.com") + "/.default"
         while True:
             headers = {"Authorization": "Bearer " + self.credential.get_token(scope).token}
             if not power_bi:
-                headers["x-ms-fabric-skill"] = "deployment-pipelines-authoring-cli"
+                headers["x-ms-fabric-skill"] = ("git-integration-operations-cli" if git_operation
+                                                else "deployment-pipelines-authoring-cli")
             response = self.session.request(
                 "GET" if body is None else "POST", base + path, json=body,
                 headers=headers, timeout=60, allow_redirects=False,
             )
             if response.status_code != 429:
+                if git_operation and response.status_code >= 400:
+                    raise git_error(response, git_operation)
                 if response.status_code in (401, 403):
                     raise PermissionError(
                         f"HTTP {response.status_code} at {path}. Check runner identity, pipeline "
@@ -99,20 +130,23 @@ class Client:
             self.wait(response)
 
     def call(self, path, body=None, *, result=False):
-        response = self.request(path, body)
+        git_operation = path.rsplit("/", 1)[-1] if path.endswith(("/git/status", "/git/myGitCredentials")) else None
+        response = self.request(path, body, git_operation=git_operation)
         if response.status_code == 200:
             return response.json() if response.content else {}
         poll = "operations/" + str(UUID(response.headers["x-ms-operation-id"]))
-        print(f"Waiting for {poll}", flush=True)
+        print(f"Waiting for Fabric Git {git_operation}" if git_operation else f"Waiting for {poll}", flush=True)
         while True:
             self.wait(response)
-            response = self.request(poll)
+            response = self.request(poll, git_operation=git_operation)
             data = response.json()
             status = data["status"]
             if status == "Succeeded":
                 if result:
-                    return self.request(poll + "/result").json()
+                    return self.request(poll + "/result", git_operation=git_operation).json()
                 return {"status": status, "operationId": poll.split("/")[-1]}
+            if git_operation and status not in ("NotStarted", "Running"):
+                raise git_error(response, git_operation)
             error = data.get("error") or {}
             require(status in ("NotStarted", "Running"),
                     f"{poll}: {status} ({error.get('errorCode', 'see operation history')})")
@@ -231,6 +265,11 @@ def stages_for(client, pipeline, workspaces):
 
 def baseline_check(client, pipeline, workspaces, head):
     stages = stages_for(client, pipeline, workspaces)
+    if os.getenv("GITHUB_ACTIONS") == "true" or os.getenv("TF_BUILD", "").lower() == "true":
+        credentials = client.call(f"workspaces/{workspaces[0]}/git/myGitCredentials")
+        require(credentials.get("source") == "ConfiguredConnection" and credentials.get("connectionId"),
+                "The runner needs a configured Git connection in Dev. "
+                "Set My Git Credentials as the release app, not the operator. See SETUP.md.")
     verify_dev(client, workspaces[0], head)
     previous = None
     for stage in stages:
