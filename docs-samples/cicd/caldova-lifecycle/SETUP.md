@@ -185,33 +185,42 @@ you add next.
 
 ### Add the model, report, and full plan
 
-1. Open `Caldova_Gold` in Dev. Copy the **item ID** after `/warehouses/`
-   in the URL, up to but not including `?`. In the Warehouse ribbon, open
-   **Settings** > **SQL endpoint**. Copy just the **server hostname** from
-   the SQL connection string. Don't use the workspace ID or Git logical ID.
-   In your private checkout on `dev`, replace `<id>` and `<host>` in the
-   command for your shell. The script fills in the template for you.
+1. From the clean private clone on `dev`, create a setup branch:
 
-   Bash:
-
-   ```bash
+   ```console
    git switch -c setup/presentation
-   python scripts/configure-presentation.py \
-     --warehouse-id "<id>" \
-     --warehouse-sql-endpoint "<host>"
    ```
 
-   PowerShell:
+   Use the directory where you applied Terraform for this repository.
+   For the Azure Repos helper (`../caldova-infra`), run:
 
-   ```powershell
-   git switch -c setup/presentation
-   python scripts/configure-presentation.py `
-     --warehouse-id "<id>" `
-     --warehouse-sql-endpoint "<host>"
+   ```console
+   python scripts/configure-presentation.py --from-terraform
    ```
 
-2. Run `git status --short`. Expect only the three folders below. Stage
-   them and review the file list before committing:
+   If you applied Terraform in `infra/terraform`, run this **instead**:
+
+   ```console
+   python scripts/configure-presentation.py --from-terraform infra/terraform
+   ```
+
+   The script reads the applied Dev workspace ID and checks your Azure CLI
+   tenant. It uses your account to [list Warehouses](https://learn.microsoft.com/rest/api/fabric/warehouse/items/list-warehouses)
+   and [get the SQL endpoint](https://learn.microsoft.com/rest/api/fabric/warehouse/items/get-warehouse)
+   for `Caldova_Gold`. It fills in the local model's `DatabaseQuery`
+   expression. It doesn't run SQL, change Fabric, or stage files.
+   If discovery fails, check the original Terraform directory, sign-in,
+   Warehouse read access, and Git sync. Don't reapply Terraform.
+
+2. Check the generated files:
+
+   ```console
+   python scripts/validate-package.py --configured
+   git status --short
+   ```
+
+   Stop if validation fails or you see anything except the three folders
+   below. Otherwise, stage them and review the file list before committing:
 
    ```console
    git add workspace

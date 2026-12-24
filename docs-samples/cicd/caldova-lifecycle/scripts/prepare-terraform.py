@@ -48,8 +48,11 @@ def main():
     ref = f"refs/heads/{branch}"
     if read("git", "ls-remote", "--heads", "origin", ref) != f"{head}\t{ref}":
         raise SystemExit("The remote branch must match your local commit. Check the initial push.")
+    az = shutil.which("az")
+    if not az:
+        raise SystemExit("Azure CLI not found. Install it and check that az is on PATH.")
     try:
-        tenant = str(UUID(read("az", "account", "show", "--query", "tenantId", "-o", "tsv")))
+        tenant = str(UUID(read(az, "account", "show", "--query", "tenantId", "-o", "tsv")))
     except ValueError as exc:
         raise SystemExit("Azure CLI didn't return a valid tenant. Check your sign-in.") from exc
     print(f"Azure CLI tenant: {tenant}")
