@@ -1,6 +1,6 @@
 ---
 title: Release the Caldova report change
-date: 2026-12-24
+date: 2026-12-27
 status: preview
 tags: [fabric, git, deployment-pipelines]
 ---
@@ -19,7 +19,8 @@ still need validation.
 ## 1. Branch out and verify the change
 
 1. From clean Dev, [branch out with a deployment plan][branches] to
-   `preview/owner` and an empty, dedicated workspace called Preview. Choose
+   `preview/owner`. Select the empty Preview workspace by its full name:
+   `<your prefix> Preview` or the custom name you chose during setup. Choose
    `bronze-silver-gold-semantic` under **Select plan**. Under **Select
    items**, choose **Select all** and verify all 17 items are selected.
    Inspect Bronze, Silver, Warehouse bootstrap, Gold and
