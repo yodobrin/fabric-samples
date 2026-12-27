@@ -23,6 +23,14 @@ still need validation.
    `<your prefix> Preview` or the custom name you chose during setup. Choose
    `bronze-silver-gold-semantic` under **Select plan**. Under **Select
    items**, choose **Select all** and verify all 17 items are selected.
+   While Fabric shows **Syncing**, open **Monitor** in a separate tab.
+   Filter by your Preview workspace and look for `NB_Bronze_Ingest`.
+   The plan creates `Caldova_Silver` only after that notebook finishes.
+   Notebooks can take longer to start on a smaller capacity such as F2
+   or when other jobs share the capacity. [Check the Spark queue](https://learn.microsoft.com/fabric/data-engineering/job-concurrency-queue-monitoring#get-started-with-workspace-monitoring)
+   to see whether jobs are waiting for resources. Don't start another
+   branch-out while this one is running.
+
    Inspect Bronze, Silver, Warehouse bootstrap, Gold and
    validation results before using the model. The plan orders dependencies;
    it doesn't rewrite a literal Dev SQL connection. Keep the Dev window.
