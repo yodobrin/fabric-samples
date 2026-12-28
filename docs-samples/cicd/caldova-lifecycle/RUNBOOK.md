@@ -56,8 +56,11 @@ can stop without merging or configuring release access.
 2. Verify that `CALDOVA_BASE` and `dev` match the starting commit. Confirm
    the PR checks and approval are current and the independent Production
    approver is configured (`CALDOVA_APPROVERS` in Azure Pipelines).
-3. In Azure Pipelines, clear the continuous integration trigger override
-   and save to restore the YAML push trigger. Keep build validation required.
+3. In Azure Pipelines, open the pipeline and select **Edit**. In the YAML
+   editor, open **...** next to **Run**, then **Triggers**. Under
+   **Continuous integration**, select your repository. Clear **Override
+   the YAML continuous integration trigger from here**. If you changed it,
+   open **Save & queue** and select **Save**. Keep build validation required.
 4. For an authorized release, set `CALDOVA_ENABLED` to `true`. Have
    someone other than the Production approver merge the feature PR into
    `dev`. Record the resulting commit ID.

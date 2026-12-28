@@ -30,16 +30,33 @@ files. Push the sample and set `dev` as the default branch. Require
 independent pull request review and a passing check:
 
 - **GitHub:** Require the `validate` job in [Caldova PR](.github/workflows/ci.yml).
-- **Azure Repos:** Create a pipeline from [azure-pipelines.yml](azure-pipelines.yml)
-  on `dev`. Save it without running it. Set `CALDOVA_ENABLED` to `false`.
-  In **Edit** > **...** > **Triggers** > **Continuous integration**,
-  [override the YAML trigger](https://learn.microsoft.com/azure/devops/pipelines/troubleshooting/troubleshoot-triggers#ui-settings-override-yaml-trigger-setting)
-  and disable push builds until the release connection is ready. Save.
-  In **Repos** > **Branches**, open **Branch policies** on `dev`. Under
-  **Build validation**, add the pipeline as **Automatic** and **Required**.
-  This policy still runs the checks on pull requests.
+- **Azure Repos:** Follow the steps below to run checks on pull requests
+  without starting a release build when you merge the setup change.
 
 Review workflow and script edits as code.
+
+### Set up Azure Repos checks
+
+1. In **Pipelines** > **Pipelines**, create a pipeline. Select **Azure
+   Repos Git** and your repository. If prompted, choose **Existing Azure
+   Pipelines YAML file**. If a picker opens, select `dev` and
+   `/azure-pipelines.yml`, then **Continue**.
+2. When [azure-pipelines.yml](azure-pipelines.yml) opens, select
+   **Variables** > **New variable**. Set `CALDOVA_ENABLED` to `false`.
+   Leave both checkboxes clear. Select **OK**, then **Save**. Open the
+   arrow next to **Run** and select **Save**.
+3. Open the saved pipeline and select **Edit**. In the YAML editor, open
+   **...** next to **Run**, then **Triggers**. The similarly named view
+   on the runs page only lists triggers.
+4. Under **Continuous integration**, select your repository. Select
+   **Override the YAML continuous integration trigger from here**, then
+   **Disable continuous integration**. Open **Save & queue** and select
+   **Save**. This pauses push builds, not pull request checks.
+5. In **Repos** > **Branches**, hover over `dev` and select **...** >
+   **Branch policies**. Require at least one reviewer other than the author.
+6. Under **Build Validation**, select **+**. Choose your saved pipeline,
+   leave **Path filter** blank, and keep **Automatic** and **Required**.
+   Select **Immediately when dev is updated**, then **Save**.
 
 ### Assign the review responsibilities
 
