@@ -31,8 +31,13 @@ independent pull request review and a passing check:
 
 - **GitHub:** Require the `validate` job in [Caldova PR](.github/workflows/ci.yml).
 - **Azure Repos:** Create a pipeline from [azure-pipelines.yml](azure-pipelines.yml)
-  on `dev`. Save it without running it. Add it as an automatic, required
-  build validation policy on `dev`.
+  on `dev`. Save it without running it. Set `CALDOVA_ENABLED` to `false`.
+  In **Edit** > **...** > **Triggers** > **Continuous integration**,
+  [override the YAML trigger](https://learn.microsoft.com/azure/devops/pipelines/troubleshooting/troubleshoot-triggers#ui-settings-override-yaml-trigger-setting)
+  and disable push builds until the release connection is ready. Save.
+  In **Repos** > **Branches**, open **Branch policies** on `dev`. Under
+  **Build validation**, add the pipeline as **Automatic** and **Required**.
+  This policy still runs the checks on pull requests.
 
 Review workflow and script edits as code.
 
@@ -104,9 +109,7 @@ only when the same plan creates Dev. Verify the import before continuing.
 After approved provisioning, check the assignments and save the Terraform
 outputs privately. Return to the private repository root.
 
-For Azure Repos, have the resource owners complete the
-[Azure Pipelines setup](#azure-pipelines) before merging the setup pull
-request. Don't run the manual baseline check until all three reports work.
+Keep Test and Production empty until the feature pull request passes.
 
 ## 2. Build Dev as the original team would
 
@@ -242,8 +245,9 @@ you add next.
 3. Open a pull request to `dev`. In the validation log, find
    `Changed workspace items:`. Expect the three folders you just staged,
    not the items from the later report exercise. After independent
-   approval and successful checks, merge it. In Dev, select **Update from
-   Git**. Verify all 18
+   approval and successful checks, merge it. Save the full commit ID from
+   `git fetch origin` followed by `git rev-parse origin/dev`. In Dev,
+   select **Source control** > **Updates** > **Update all**. Verify all 18
    [sample items](sample-manifest.json) and no pending changes.
 4. From the clone root, check that the live report uses the Dev model
    and that the model's SQL host and database match Dev's Warehouse:
@@ -258,9 +262,7 @@ you add next.
    `PASS: Dev report uses Caldova_Recall_Model and local Caldova_Gold.`
    If the check fails, stop and review the workspace and connection.
    [The verifier](README.md#python-command-guide) doesn't test SQL access.
-   For the full release, configure the model connection
-   with a fixed identity that can read that Warehouse. For the automated
-   DAX check, avoid SSO and row-level security [limitations][query].
+   Use the default single sign-on connection for your own check in Dev.
 5. Run `PL_Orchestrate_Recall_Medallion` with the defaults, then
    `NB_Validate_Environment` in `gate` mode with `EXPECTED_STATE` set to
    `baseline`. Expect `PASS`, four total and
@@ -273,7 +275,15 @@ The pipeline passes the active library values to Bronze, runs Silver and
 Gold, then refreshes the local model once. Standalone Bronze post-actions
 use Dev defaults. Do not substitute a plan run for the pipeline in Test.
 
+Continue to [branch-out and pull request validation](RUNBOOK.md#1-branch-out-and-verify-the-change).
+Return here before merging the feature pull request if you want to deploy.
+
 ## 3. Seed Test and Production once
+
+Keep the approved feature pull request open. Confirm Dev still matches
+the commit you saved. For automated model queries, map the Dev model to
+a fixed identity with read access to its Warehouse. Turn off single
+sign-on and check the [query limitations][query]. Recheck the Dev report.
 
 Use the deployment pipeline in Fabric, **not** separate Git imports.
 Complete Dev to Test before repeating from Test to practice Production.
@@ -314,9 +324,8 @@ Verify execution rights, model Read and Build, connection access, OneLake
 and Warehouse access. The runner must be able to deploy the selected item
 types. Check the identity used by notebook activities, not just the caller.
 
-For hosted releases, arrange [Git access in Dev](#give-the-release-app-git-access-in-dev)
-with the connection owner. The separate reader trial ends at pull request
-review and doesn't need a release app.
+After configuring federation, arrange [Git access in Dev](#give-the-release-app-git-access-in-dev)
+with the connection owner. Pull request validation doesn't use the app.
 
 Set these nonsecret variables in the chosen provider. Use the reviewed
 Terraform outputs and the commit ID of the verified baseline:
@@ -392,7 +401,7 @@ the person who starts the run. Don't allow queue-time overrides. The
 Dev operator's environment check. Confirm the pipeline has enough hosted
 job time for Spark and restrict who can edit the pipeline and its checks.
 
-If you're setting up Dev, return to [the initial import](#import-the-base-items-once).
+Keep the push trigger override until the manual baseline succeeds.
 
 ### Give the release app Git access in Dev
 
@@ -455,9 +464,9 @@ log. This checks Git status, stage assignments, pairings, bindings and
 model queries, not the ability to deploy or execute jobs. Stop if the
 runner can't read Git status. Don't substitute a personal credential.
 
-**Ready to start:** Dev shows three ongoing recalls and one aged recall.
+**Ready to merge:** Dev shows three ongoing recalls and one aged recall.
 Test and Production each show two ongoing and zero aged. The hosted baseline check
-passed and releases are still disabled. [Run the change](RUNBOOK.md).
+passed and releases are still disabled. [Return to the open pull request](RUNBOOK.md#merge-the-verified-change).
 
 [table]: workspace/Caldova_Gold.Warehouse/dbo/Tables/monthly_recall_summary.sql
 [project]: workspace/Caldova_Gold.Warehouse/Caldova_Gold.sqlproj

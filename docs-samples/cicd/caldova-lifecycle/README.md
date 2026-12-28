@@ -26,18 +26,17 @@ replaces tables, even in the practice workspace named Production.
 
 ## Start here
 
-- **Following the Learn practice path on `lab/start`?** Stay in the tutorial.
-  Use the same
-  [named setup](infra/terraform/README.md#name-your-workspaces) and
-  stop at pull request review. Don't switch to `dev` or configure a release.
-- **Running the full release?** [Set up the practice environment](SETUP.md).
-  [Terraform](infra/terraform/README.md#choose-how-to-connect-dev)
-  requests an initial sync of `/workspace` from the protected `dev`
-  branch into a new Dev workspace. Verify all 15 items, including `baseline`.
-  To connect manually in Fabric instead, set `dev_git = null` before
-  provisioning. Verify the original report in Dev, Test and practice Production.
-- **Baseline verified?** [Run the change](RUNBOOK.md). Branch out with a
-  deployment plan, compare the reports and review the PR checks.
+1. [Set up Dev](SETUP.md) on protected `dev`. The first import creates
+   the Warehouse. A one-time setup pull request adds the model, report
+   and deployment plan. Verify the original report in Dev.
+2. [Develop the fix](RUNBOOK.md) on `feature/aged-recalls`. Open a pull
+   request back to `dev`. For continuous integration (CI), you can stop
+   after the checks and review. Leave the pull request open.
+3. For continuous delivery (CD), [prepare Test and Production](SETUP.md#3-seed-test-and-production-once)
+   from the unchanged Dev workspace. Verify the release identity and
+   original reports, then merge that same feature pull request. The
+   workflow promotes only the Gold notebook, with separate approvals
+   for Test and Production.
 
 ## What to expect
 
@@ -162,8 +161,8 @@ the clone, use `--from-terraform infra/terraform` with either script.
 ### Offline checks and hosted releases
 
 For local checks, use the [maintainer environment](windows-validation.md#2-rehearse-locally)
-with Python 3.11, Java 17 and `requirements-ci.txt`. These checks are optional
-for the Learn practice path.
+with Python 3.11, Java 17 and `requirements-ci.txt`. Running these checks
+locally is optional. The pull request build runs them on a hosted agent.
 
 * `python scripts/check-data.py` runs the sample transformations in local
   Spark for both reporting windows. Add `--enhanced` to check that Gold

@@ -1,6 +1,6 @@
 ---
 title: Validate the Caldova tutorial on Windows with Copilot
-date: 2026-12-27
+date: 2026-12-28
 status: preview
 tags: [fabric, cicd, windows, validation]
 ---
@@ -105,14 +105,16 @@ the report visuals, the hosted pipeline or a Windows hosted runner.
    Keep releases disabled. Have the operator review the Terraform plan
    and explicitly approve provisioning, grants and the Dev Git import
    before applying. For `dev_git = null`, pause for the operator to
-   connect and import manually instead. Don't import twice. Pause before
-   each baseline deployment. Confirm target bindings, active value sets and data,
-   not just job status. Check the reports as the operator and run the
-   hosted baseline check as the runner.
+   connect and import manually instead. Don't import twice. Verify Dev
+   and record its commit. Leave Test and Production empty.
 3. Follow [RUNBOOK.md](RUNBOOK.md) and the [change exercise](examples/README.md).
    Have the operator branch out with the Deployment Plan. Verify feature
    isolation and the existing card changing from 1 to 2. Check that the PR
-   includes only the calculation, no report or Preview source. Get explicit
+   includes only the calculation, no report or Preview source. Stop here
+   for CI. For CD, keep the PR open and return to step 3 of SETUP.md.
+   Pause before each baseline deployment. Confirm target bindings, active
+   value sets and data. Check the reports as the operator and run the
+   hosted baseline check as the runner. Get explicit
    approval before enabling releases and merging. Confirm the run pauses
    before Test. Have the operator check the manifest, sync Dev to the merge
    and approve the Test handoff. Check the runner's Git status result.

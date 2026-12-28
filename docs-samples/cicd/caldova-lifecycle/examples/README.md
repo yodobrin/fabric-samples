@@ -7,7 +7,8 @@ tags: [fabric, cicd, power-bi]
 
 # Fix the Ongoing 90+ Days calculation in Preview
 
-Complete [setup](../SETUP.md) and [branch out in Fabric](../RUNBOOK.md).
+Complete [Dev setup](../SETUP.md#2-build-dev-as-the-original-team-would)
+and [branch out in Fabric](../RUNBOOK.md).
 Keep the unfiltered Dev report open. As of December 31, 2024, recall D
 has been ongoing for 91 days and A for exactly 90. Why does **Ongoing
 90+ Days** count only one of them?
@@ -105,7 +106,7 @@ git log --oneline origin/dev..origin/feature/aged-recalls
 git diff origin/dev...origin/feature/aged-recalls
 ```
 
-Expect the recorded `CALDOVA_BASE`, one business commit and one changed
+Expect the starting commit you saved from `dev`, one business commit and one changed
 line in `workspace/NB_Gold_Publish.Notebook/notebook-content.py`.
 Stop if the base moved or any model, report or setup change appears in
 the history. Don't commit an address and then revert it. The address

@@ -1,16 +1,15 @@
 ---
 title: Release the Caldova report change
-date: 2026-12-27
+date: 2026-12-28
 status: preview
 tags: [fabric, git, deployment-pipelines]
 ---
 
 # Release the Caldova report change
 
-Start from the [verified baseline](SETUP.md) in your private repository.
-Dev should show three ongoing recalls and one aged recall. Test and practice
-Production should each show two ongoing and zero aged. If not, stop
-and reconcile the baseline before branching.
+Start with [Dev set up](SETUP.md#2-build-dev-as-the-original-team-would)
+on `dev`. Confirm three ongoing recalls and one aged recall. Keep the
+starting commit ID and leave releases disabled.
 
 This exercise writes to real practice workspaces and replaces tables.
 Sign in to Fabric with the account you used for setup. The live steps
@@ -45,10 +44,23 @@ still need validation.
    checks list only the Gold notebook and show `aged=2` for `Default/dev`
    and `aged=1` for `test/prod`. Confirm the Dev connection hasn't changed.
    Have the team lead compare the calculation, card and both counts with the
-   proposed change. After the checks pass and the lead approves, have the
-   owner verify `CALDOVA_BASE` and the Production approver (`CALDOVA_APPROVERS`
-   in Azure Pipelines) before setting `CALDOVA_ENABLED` to `true`. Have
-   someone other than the project manager merge the PR.
+   proposed change. Leave the PR open without auto-complete.
+
+**Stopping after CI?** Once the checks pass and the lead approves, you
+can stop without merging or configuring release access.
+
+### Merge the verified change
+
+1. [Seed Test and Production and verify the runner](SETUP.md#3-seed-test-and-production-once)
+   before merging. Both targets should show two ongoing and zero aged.
+2. Verify that `CALDOVA_BASE` and `dev` match the starting commit. Confirm
+   the PR checks and approval are current and the independent Production
+   approver is configured (`CALDOVA_APPROVERS` in Azure Pipelines).
+3. In Azure Pipelines, clear the continuous integration trigger override
+   and save to restore the YAML push trigger. Keep build validation required.
+4. For an authorized release, set `CALDOVA_ENABLED` to `true`. Have
+   someone other than the Production approver merge the feature PR into
+   `dev`. Record the resulting commit ID.
 
 ## 2. Decide whether to promote
 
@@ -69,7 +81,7 @@ doesn't pause, stop and check the environment protections in [setup](SETUP.md).
 2. In Dev, open **Source control**. Start from the verified `CALDOVA_BASE`
    revision. Expect only the Gold notebook in the manifest. Stop
    for conflicts, local edits, deletions or any other changes.
-   As the operator, select **Update from Git** and
+   As the operator, select **Update all** and
    wait for it to finish. Confirm there are no pending changes. Keep Dev
    unchanged through deployment.
 3. Approve only the waiting Test handoff for that run. This isn't approval

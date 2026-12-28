@@ -91,8 +91,7 @@ python scripts/prepare-terraform.py
 ```
 
 The helper reads your Azure CLI tenant and HTTPS `origin` on `dev.azure.com`.
-Check the displayed tenant, repository and branch. Use `dev` for the
-protected release or `lab/start` only for the review exercise. Enter
+Check the displayed tenant, repository and branch (`dev`). Enter
 the existing capacity name and a unique prefix. Press Enter to accept
 each suggested workspace name or type another name. The prefix also
 names the pipeline and release app.
@@ -125,8 +124,7 @@ Terraform-managed identity or replace its grants.
 ## Choose how to connect Dev
 
 Choose once, before the first plan. Push the 15 base items to the private
-repository first. Verify that your branch (`lab/start` for practice or
-`dev` for the full release) contains `/workspace` and you can read it.
+repository first. Verify that `dev` contains `/workspace` and you can read it.
 Don't point this configuration at the sample fork.
 
 **Terraform (default in the example):** In `terraform.tfvars`, fill in `dev_git` from
@@ -269,13 +267,9 @@ the new service principal. Don't start over or reuse the original plan.
 
 ## Verify the Dev import
 
-For `lab/start`, return to **Import the original solution into Dev** in
-part 1 of the tutorial. Don't configure a hosted release.
-For Azure Pipelines on `dev`, use the separate [Azure DevOps setup](azure-devops/README.md)
-before the first setup merge. Skip it for GitHub Actions.
 Return to the private repository root and [build Dev][build].
-Keep releases disabled. [Runner setup][runner] covers federation,
-tenant settings, connections, and Azure permissions.
+Keep releases disabled. After feature review, [runner setup][runner]
+covers federation, tenant settings, connections and Azure permissions.
 
 ## Clean up
 
