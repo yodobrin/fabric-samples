@@ -1,0 +1,14 @@
+organization = ""
+project      = ""
+repository   = ""
+
+# For CD only: uncomment after setting up the service connection and environment.
+# release = {
+#   dev_id      = "" # workspace_ids.Dev
+#   test_id     = "" # workspace_ids.Test
+#   prod_id     = "" # workspace_ids.Production
+#   pipeline_id = "" # Fabric deployment_pipeline_id, not the Azure pipeline ID
+#   base        = "" # Full dev commit before merging the feature
+#   approvers   = "" # Independent Production approver or group
+#   enabled     = false # Change only after the manual baseline passes
+# }

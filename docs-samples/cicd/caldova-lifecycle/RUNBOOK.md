@@ -56,14 +56,19 @@ can stop without merging or configuring release access.
 2. Verify that `CALDOVA_BASE` and `dev` match the starting commit. Confirm
    the PR checks and approval are current and the independent Production
    approver is configured (`CALDOVA_APPROVERS` in Azure Pipelines).
-3. In Azure Pipelines, open the pipeline and select **Edit**. In the YAML
-   editor, open **...** next to **Run**, then **Triggers**. Under
-   **Continuous integration**, select your repository. Clear **Override
-   the YAML continuous integration trigger from here**. If you changed it,
-   open **Save & queue** and select **Save**. Keep build validation required.
-4. For an authorized release, set `CALDOVA_ENABLED` to `true`. Have
-   someone other than the Production approver merge the feature PR into
-   `dev`. Record the resulting commit ID.
+3. After the manual baseline passes and you have release approval:
+   - **Terraform-managed Azure pipeline:** Set `enabled = true` in the
+     `release` block of `infra/terraform/azure-devops-ci/terraform.tfvars`.
+     Run `terraform -chdir=infra/terraform/azure-devops-ci apply` from the
+     clone root. Confirm only an in-place pipeline update. This restores
+     the YAML push trigger and sets `CALDOVA_ENABLED` to `true`.
+   - **Manually managed Azure pipeline:** In the YAML editor, select
+     **...** next to **Run** > **Triggers**. Under **Continuous integration**,
+     select your repository. Clear the YAML trigger override and save
+     without queuing. Set `CALDOVA_ENABLED` to `true` under **Variables**.
+   - **GitHub Actions:** Set `CALDOVA_ENABLED` to `true`.
+4. Keep build validation required. Have someone other than the Production
+   approver merge the feature PR into `dev`. Record the resulting commit ID.
 
 ## 2. Decide whether to promote
 
@@ -145,7 +150,16 @@ reject, restore the reviewed content, retest and request fresh approval.
   results, approval outcome and report evidence privately. Confirm a
   rejected approval leaves Production unchanged. A local pass doesn't
   verify hosted YAML execution, workload identities or report rendering.
-- Disable releases after the exercise. Preserve your work. Disconnect
+- Disable releases after the exercise. For a Terraform-managed pipeline,
+  set `enabled = false` and apply the CI configuration again. After all
+  runs finish, [remove the release resources](infra/terraform/azure-devops/README.md#clean-up)
+  if you created them. Export logs, artifacts and approval evidence
+  before deleting a pipeline. Run links might stop working.
+  To retire the disposable repository, review
+  `terraform -chdir=infra/terraform/azure-devops-ci plan -destroy` and
+  use `terraform -chdir=infra/terraform/azure-devops-ci destroy` only
+  for the practice pipeline and its policies. This removes branch protection.
+- Preserve your work. Disconnect
   Preview. If Terraform created it, let Terraform remove it during
   [cleanup](infra/terraform/README.md#clean-up). Otherwise, remove Preview
   manually only if you created it for disposal.

@@ -37,6 +37,47 @@ Review workflow and script edits as code.
 
 ### Set up Azure Repos checks
 
+[Prepare your tools](#prepare-your-tools) and check the
+[project permissions](#check-azure-devops-access-before-setup). Check
+**Pipelines** and **Repos** > **Branches** > **...** > **Branch policies**
+on `dev`. If the pipeline or policies already exist, use their original
+state or the [manual steps](#manual-azure-repos-checks). Terraform plans
+don't detect resources outside their state.
+
+For a new installation, sign in with `az login`. Copy
+`infra/terraform/azure-devops-ci/terraform.tfvars.example` to
+`terraform.tfvars` in the same folder. Fill in `organization`, `project`
+and `repository` with names, not URLs. Leave `release` commented out.
+Keep the inputs, state and plans private. From the clone root, run:
+
+```console
+terraform -chdir=infra/terraform/azure-devops-ci init
+terraform -chdir=infra/terraform/azure-devops-ci plan
+```
+
+Expect **3 to add**: a pipeline named after the repository, automatic
+required build validation and one independent reviewer on `dev`. The
+pipeline uses [azure-pipelines.yml](azure-pipelines.yml). It skips the
+initial run and excludes all push branches during setup. Pull requests
+run through the branch policy. No release connection is needed yet.
+
+Run the following command, review the plan again and enter
+`yes` only for the expected changes:
+
+```console
+terraform -chdir=infra/terraform/azure-devops-ci apply
+```
+
+Save the numeric `pipeline_id` for release setup. This is the Azure
+pipeline, not the Fabric deployment pipeline. Check the first active
+pull request for **Caldova PR** and a `Validate` run.
+Continue with [review responsibilities](#assign-the-review-responsibilities).
+
+### Manual Azure Repos checks
+
+Use this alternative only if your team manages the pipeline outside Terraform.
+For an existing pipeline, skip creation and check its settings instead.
+
 1. In **Pipelines** > **Pipelines**, create a pipeline. Select **Azure
    Repos Git** and your repository. If prompted, choose **Existing Azure
    Pipelines YAML file**. If a picker opens, select `dev` and
@@ -54,6 +95,7 @@ Review workflow and script edits as code.
    **Save**. This pauses push builds, not pull request checks.
 5. In **Repos** > **Branches**, hover over `dev` and select **...** >
    **Branch policies**. Require at least one reviewer other than the author.
+   Reset approval votes when new changes are pushed.
 6. Under **Build Validation**, select **+**. Choose your saved pipeline,
    leave **Path filter** blank, and keep **Automatic** and **Required**.
    Select **Immediately when dev is updated**, then **Save**.
@@ -374,14 +416,18 @@ uses one concurrency group across Test and the Production approval.
 
 ### Azure Pipelines
 
-Use the pipeline you created for build validation. A merge into `dev`
-that changes `workspace/` triggers it. Azure Pipelines can check the
+Use the pipeline you created for build validation. After you enable
+releases, a merge into `dev` that changes `workspace/` triggers it.
+Azure Pipelines can check the
 environment and service connection before it evaluates stage conditions,
 even with `CALDOVA_ENABLED=false`.
 
 Use the [Azure DevOps Terraform configuration](infra/terraform/azure-devops/README.md)
 to prepare both resources and their checks. If your team manages them
 manually, follow the steps below instead. Don't provision them twice.
+If `caldova-practice` already exists, check ownership, the client ID
+against `runner_client_id`, and the pipeline permissions with the owner.
+Don't reuse another app's connection or overwrite its checks.
 
 **Manual alternative:** Follow the
 [workload identity setup][ado-federation] for an Azure Resource
@@ -400,9 +446,23 @@ Dev operator and an exclusive lock. The approval pauses the `Release`
 stage before Test. The manual `Baseline` stage doesn't use this environment.
 The lock covers the release stage, including its manual validation.
 
-**For either Azure Pipelines setup:** Save the variables in the pipeline
-editor under **Variables**. Leave queue-time overrides off. Don't enter
-the workspace and deployment pipeline IDs when you select **Run pipeline**.
+**For either Azure Pipelines setup:** Configure the pipeline variables
+where you created the pipeline:
+
+- **Terraform:** In `infra/terraform/azure-devops-ci/terraform.tfvars`,
+  uncomment `release`. Fill in the three workspace IDs, the Fabric
+  `deployment_pipeline_id` as `release.pipeline_id`, the starting commit
+  as `base` and the Production approver as `approvers`. Keep `enabled = false`.
+  From the clone root, use the same state. Expect **0 to add, 1 to change,
+  0 to destroy**. Confirm only an in-place pipeline update.
+
+  ```console
+  terraform -chdir=infra/terraform/azure-devops-ci plan
+  terraform -chdir=infra/terraform/azure-devops-ci apply
+  ```
+
+- **Manual:** Save the variables from the table and `CALDOVA_APPROVERS`
+  under **Edit** > **Variables**. Leave queue-time overrides off.
 
 The Azure CLI task selects the subscription before
 it calls Fabric. Have an Azure role administrator grant the service principal
@@ -411,7 +471,7 @@ practice Fabric capacity resource. Terraform doesn't grant Azure roles. Verify t
 connection. If verification fails, check the scope with the administrator
 rather than granting subscription-wide write access.
 
-Set `CALDOVA_APPROVERS` on the pipeline to the project manager's existing
+Use the project manager's existing
 Azure DevOps account or an authorized group. Exclude the Dev operator and
 the person who starts the run. Don't allow queue-time overrides. The
 `Review` job uses [manual validation][validation] for Production, not the

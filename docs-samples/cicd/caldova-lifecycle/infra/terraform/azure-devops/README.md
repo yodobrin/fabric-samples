@@ -1,6 +1,6 @@
 ---
 title: Prepare the Caldova Azure Pipelines connection and environment
-date: 2026-12-23
+date: 2026-12-28
 status: preview
 tags: [fabric, terraform, azure-devops]
 ---
@@ -14,8 +14,8 @@ variables, or start a release. The provider tests use mocks, not a live project.
 
 ## Prepare the inputs
 
-1. Save the pipeline from `azure-pipelines.yml` on protected `dev` without
-   running it. Don't enable releases. Use a private practice
+1. Reuse the [PR validation pipeline](../../../SETUP.md#set-up-azure-repos-checks)
+   on protected `dev`. Don't enable releases. Use a private practice
    project. Stop if it already has a `caldova-practice` environment or service
    connection, or if the app already has a credential with that name.
 2. Sign in with Azure CLI in the practice tenant. Use an account that can
@@ -26,8 +26,9 @@ variables, or start a release. The provider tests use mocks, not a live project.
    `terraform.tfvars`. Keep that file, plans and state private. Enter:
 
    - `organization` and `project`: the Azure DevOps organization and project names.
-   - `pipeline_id`: the numeric `definitionId` in the saved pipeline's URL,
-     not a run ID or the Fabric deployment pipeline ID.
+   - `pipeline_id`: run `terraform -chdir=../azure-devops-ci output -raw pipeline_id`
+     from this directory. For a manual pipeline, use the numeric `definitionId`
+     in its URL. Don't use a run ID or the Fabric deployment pipeline ID.
    - `dev_operator`: the existing Azure DevOps principal name of the person
      who updates Dev from Git. This person authorizes Test, not Production.
    - `runner_tenant_id` and `runner_client_id`: the Fabric setup outputs.
