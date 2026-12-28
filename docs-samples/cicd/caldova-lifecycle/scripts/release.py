@@ -19,9 +19,9 @@ MODEL = "Caldova_Recall_Model.SemanticModel"
 REPORT = "Caldova_Drug_Recall_Overview.Report"
 FLOW = "PL_Orchestrate_Recall_Medallion.DataPipeline"
 VALIDATOR = "NB_Validate_Environment.Notebook"
-SELECTION = {GOLD, REPORT}
+SELECTION = {GOLD}
 REQUIRED = SELECTION | {
-    WAREHOUSE, BOOTSTRAP, MODEL,
+    WAREHOUSE, BOOTSTRAP, MODEL, REPORT,
     FLOW, VALIDATOR, "VL_Caldova.VariableLibrary", "Caldova_Bronze.Lakehouse",
     "Caldova_Silver.Lakehouse", "NB_Common.Notebook", "NB_Bronze_Ingest.Notebook",
     "NB_Silver_Transform.Notebook", "NB_Refresh_Caldova_Model.Notebook",
@@ -213,7 +213,7 @@ def deployment(source, target, before, after, manifest):
     check_pairs(before, after)
     return {
         "sourceStageId": source["id"], "targetStageId": target["id"],
-        "note": "Caldova 90-day card: " + manifest["commit"],
+        "note": "Caldova 90-day calculation: " + manifest["commit"],
         "items": [{"sourceItemId": before[key]["itemId"], "itemType": before[key]["itemType"]}
                   for key in manifest["items"]],
     }
@@ -239,7 +239,7 @@ def check_bindings(client, workspace, items):
 def verify_cards(client, datasets, *, baseline=False, dev=False):
     query = 'EVALUATE ROW("Open", [Ongoing Recalls], "Aged", [Ongoing 90+ Days])'
     expected = {"[Open]": 3 if dev else 2}
-    expected["[Aged]"] = None if baseline else 1
+    expected["[Aged]"] = (1 if dev else 0) if baseline else (2 if dev else 1)
     data = client.request(datasets + "executeQueries", {"queries": [{"query": query}],
                           "serializerSettings": {"includeNulls": True}},
                           power_bi=True).json()

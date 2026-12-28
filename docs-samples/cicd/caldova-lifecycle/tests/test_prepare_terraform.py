@@ -23,10 +23,10 @@ class PrepareTests(unittest.TestCase):
         (self.clone / "sample-manifest.json").touch()
         self.target = self.clone.parent / "caldova-infra"
 
-    def prepare(self, branch="lab/start", remote_head="abc", origin=ORIGIN):
+    def prepare(self, branch="lab/start", remote_head="abc", origin=ORIGIN, preview="My Preview"):
         outputs = ["", branch, "", origin, "abc", f"{remote_head}\trefs/heads/{branch}",
                    "00000000-0000-0000-0000-000000000000"]
-        answers = ["Practice", "Blue", "", "My Preview", "Quality", ""]
+        answers = ["Practice", "Blue", "", preview, "Quality", ""]
         with chdir(self.clone), patch("shutil.which", return_value="az.cmd"), \
                 patch("subprocess.check_output", side_effect=outputs), \
                 patch("builtins.input", side_effect=answers):
@@ -45,6 +45,11 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual([p.name for p in self.clone.iterdir()], ["sample-manifest.json"])
         with self.assertRaisesRegex(SystemExit, "Existing setup"):
             self.prepare()
+
+    def test_preview_must_match_the_source_action_guard(self):
+        with self.assertRaisesRegex(SystemExit, "Preview"):
+            self.prepare(preview="My sandbox")
+        self.assertFalse(self.target.exists())
 
     def test_protected_branch_is_not_retargeted(self):
         self.prepare(branch="dev")

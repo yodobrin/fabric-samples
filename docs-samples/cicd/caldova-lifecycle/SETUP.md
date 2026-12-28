@@ -1,6 +1,6 @@
 ---
 title: Set up the Caldova sample
-date: 2026-12-24
+date: 2026-12-27
 status: preview
 tags: [fabric, git, terraform, deployment-pipelines]
 ---
@@ -95,7 +95,10 @@ validation. For Azure Repos, run `python scripts/prepare-terraform.py`
 from the clone root and use `../caldova-infra` for Terraform. For GitHub,
 use the variables example in `infra/terraform`. Review four workspaces on your
 existing capacity, a deployment pipeline and a dedicated release identity.
-Keep Preview outside the pipeline and empty until branch-out.
+Keep Preview outside the pipeline and empty until branch-out. Name it
+`<prefix> Preview`, for example, `Caldova Practice Preview`. The source
+notebook checks the suffix. The person branching out needs permission
+to run notebooks, read the Warehouse, and update and refresh the model.
 The example also requests an initial Git sync. Approve that connection
 only when the same plan creates Dev. Verify the import before continuing.
 After approved provisioning, check the assignments and save the Terraform
@@ -121,7 +124,7 @@ Select **Connect and sync**. Import **from Git** without running a plan.
 
 For both paths, leave Test and Production disconnected from Git.
 
-1. Check the 14 folders in
+1. Check the 15 folders in
    `workspace/` against the items in Dev. Include the `baseline` plan, but
    don't count the SQL analytics endpoints Fabric creates for the lakehouses.
    The report, model, and full plan are still in `templates/presentation/`.
@@ -240,7 +243,7 @@ you add next.
    `Changed workspace items:`. Expect the three folders you just staged,
    not the items from the later report exercise. After independent
    approval and successful checks, merge it. In Dev, select **Update from
-   Git**. Verify all 17
+   Git**. Verify all 18
    [sample items](sample-manifest.json) and no pending changes.
 4. Check the report points at the Dev model and that its `DatabaseQuery`
    uses the Dev SQL host and Warehouse ID. Configure the model connection
@@ -250,9 +253,9 @@ you add next.
    `NB_Validate_Environment` in `gate` mode with `EXPECTED_STATE` set to
    `baseline`. Expect `PASS`, four total and
    three ongoing recalls. Open `Caldova_Drug_Recall_Overview`. On the
-   **Recall Overview** page, check the totals with no filters. There's
-   no aging card yet. The measure exists, but its source column is null
-   until you enable the calculation.
+   **Recall Overview** page, clear all filters and verify **Ongoing 90+ Days**
+   shows **1**. A blank or missing card means you don't have the starting
+   point for this exercise.
 
 The pipeline passes the active library values to Bronze, runs Silver and
 Gold, then refreshes the local model once. Standalone Bronze post-actions
@@ -280,7 +283,7 @@ Complete Dev to Test before repeating from Test to practice Production.
    table. Then run `PL_Orchestrate_Recall_Medallion` and
    `NB_Validate_Environment` in `gate` mode.
    Check five Bronze rows, three accepted, one rejected, two Gold groups,
-   three total recalls and two ongoing. Repeat the load: no counts should
+   three total recalls, two ongoing and zero aged. Repeat the load: no counts should
    change. Save the validator output and an unfiltered report screenshot.
 
 ## 4. Set up the runner and check the baseline
@@ -439,8 +442,8 @@ log. This checks Git status, stage assignments, pairings, bindings and
 model queries, not the ability to deploy or execute jobs. Stop if the
 runner can't read Git status. Don't substitute a personal credential.
 
-**Ready to start:** Dev shows three ongoing recalls. Test and Production
-each show two. No report has the aging card yet. The hosted baseline check
+**Ready to start:** Dev shows three ongoing recalls and one aged recall.
+Test and Production each show two ongoing and zero aged. The hosted baseline check
 passed and releases are still disabled. [Run the change](RUNBOOK.md).
 
 [table]: workspace/Caldova_Gold.Warehouse/dbo/Tables/monthly_recall_summary.sql

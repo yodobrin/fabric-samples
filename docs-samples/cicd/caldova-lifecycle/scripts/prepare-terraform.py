@@ -69,6 +69,8 @@ def main():
         names[role] = input(f"{role} workspace [{default}]: ").strip() or default
     if len({name.casefold() for name in names.values()}) != len(names):
         raise SystemExit("Choose a different name for each workspace.")
+    if not names["Preview"].endswith(" Preview"):
+        raise SystemExit("Use '<prefix> Preview' so the branch-out notebook recognizes the workspace.")
 
     variables = dict(tenant_id=tenant, capacity_name=capacity, name_prefix=prefix,
                      workspace_names=names, dev_git=git)

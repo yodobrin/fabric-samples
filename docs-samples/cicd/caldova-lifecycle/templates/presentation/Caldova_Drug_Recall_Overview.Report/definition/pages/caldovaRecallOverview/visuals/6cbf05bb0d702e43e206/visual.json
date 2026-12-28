@@ -1,0 +1,74 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.17.0/schema.json",
+  "name": "6cbf05bb0d702e43e206",
+  "position": {
+    "x": 524,
+    "y": 72,
+    "z": 7001,
+    "height": 90,
+    "width": 232,
+    "tabOrder": 7001
+  },
+  "visual": {
+    "visualType": "multiRowCard",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "monthly_recall_summary"
+                    }
+                  },
+                  "Property": "Ongoing 90+ Days"
+                }
+              },
+              "queryRef": "monthly_recall_summary.Ongoing 90+ Days",
+              "nativeQueryRef": "Ongoing 90+ Days"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Measure": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "monthly_recall_summary"
+                  }
+                },
+                "Property": "Ongoing 90+ Days"
+              }
+            },
+            "direction": "Descending"
+          }
+        ],
+        "isDefaultSort": true
+      }
+    },
+    "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "d04465424e708a16ce87",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "monthly_recall_summary"
+              }
+            },
+            "Property": "Ongoing 90+ Days"
+          }
+        },
+        "type": "Advanced"
+      }
+    ]
+  }
+}

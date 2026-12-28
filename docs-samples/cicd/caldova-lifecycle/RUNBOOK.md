@@ -8,8 +8,8 @@ tags: [fabric, git, deployment-pipelines]
 # Release the Caldova report change
 
 Start from the [verified baseline](SETUP.md) in your private repository.
-Dev should show three ongoing recalls, Test and practice Production two
-each. None should have the aging card. If that's not what you see, stop
+Dev should show three ongoing recalls and one aged recall. Test and practice
+Production should each show two ongoing and zero aged. If not, stop
 and reconcile the baseline before branching.
 
 This exercise writes to real practice workspaces and replaces tables.
@@ -19,10 +19,10 @@ still need validation.
 ## 1. Branch out and verify the change
 
 1. From clean Dev, [branch out with a deployment plan][branches] to
-   `preview/owner`. Select the empty Preview workspace by its full name:
-   `<your prefix> Preview` or the custom name you chose during setup. Choose
+   `feature/aged-recalls`. Select the empty workspace by its full name:
+   `<your prefix> Preview`, for example, **Caldova Practice Preview**. Choose
    `bronze-silver-gold-semantic` under **Select plan**. Under **Select
-   items**, choose **Select all** and verify all 17 items are selected.
+   items**, choose **Select all** and verify all 18 items are selected.
    While Fabric shows **Syncing**, open **Monitor** in a separate tab.
    Filter by your Preview workspace and look for `NB_Bronze_Ingest`.
    The plan creates `Caldova_Silver` only after that notebook finishes.
@@ -31,20 +31,18 @@ still need validation.
    to see whether jobs are waiting for resources. Don't start another
    branch-out while this one is running.
 
-   Inspect Bronze, Silver, Warehouse bootstrap, Gold and
-   validation results before using the model. The plan orders dependencies;
-   it doesn't rewrite a literal Dev SQL connection. Keep the Dev window.
-   In Preview, select **Source control** > **Refresh** before
-   editing. Check that **Changes** and **Updates** are empty. If `Caldova_Gold`
+   Inspect Bronze, Silver, Warehouse bootstrap, Gold, validation and
+   `NB_Configure_Preview_Source` before refreshing the model. In Preview,
+   select **Source control** > **Refresh**. Expect no **Updates** and only
+   the model under **Changes**. If `Caldova_Gold`
    shows **Uncommitted**, stop and [check the Warehouse project](SETUP.md#if-the-warehouse-is-uncommitted-after-import).
    Don't include an unexpected project or publish profile change in the
    pull request. The table already has the nullable column.
 2. [Make and review the change](examples/README.md). Check Preview's
-   source before processing. Keep its connection on `preview/owner`.
-   Commit the Gold calculation and Power BI card together in Fabric.
-   Copy only that commit onto a review branch based on `dev`.
+   source before processing. Commit only `NB_Gold_Publish` in Fabric.
+   Leave the model's source change in Preview.
 3. Open a PR from `feature/aged-recalls` to `dev`. Verify that the hosted
-   checks list only the Gold notebook and report and show `aged=2` for `Default/dev`
+   checks list only the Gold notebook and show `aged=2` for `Default/dev`
    and `aged=1` for `test/prod`. Confirm the Dev connection hasn't changed.
    Have the team lead compare the calculation, card and both counts with the
    proposed change. After the checks pass and the lead approves, have the
@@ -56,8 +54,8 @@ still need validation.
 
 Both runners run [the same CI](scripts/ci.py). `fabric-cicd` identifies
 changed items. Git independently checks the base, changed paths and clean
-checkout. This exercise expects the marked calculation and one new
-Power BI visual. The Warehouse, bootstrap notebook and model must already
+checkout. This exercise expects one comparison change in the Gold notebook.
+The report, Warehouse, bootstrap notebook and model must already
 exist and be paired. They aren't part of this deployment.
 This is not a general dependency resolver. A full deploy is never the
 fallback for missing history, a deletion or an unexpected change.
@@ -67,9 +65,9 @@ Wait for the `caldova-test` review in GitHub Actions or the
 doesn't pause, stop and check the environment protections in [setup](SETUP.md).
 
 1. Match `release.json` in the `release` artifact to the merge SHA and
-   the Gold notebook and report. Confirm that `dev` still points to that commit.
+   the Gold notebook. Confirm that `dev` still points to that commit.
 2. In Dev, open **Source control**. Start from the verified `CALDOVA_BASE`
-   revision. Expect only the two items in the manifest. Stop
+   revision. Expect only the Gold notebook in the manifest. Stop
    for conflicts, local edits, deletions or any other changes.
    As the operator, select **Update from Git** and
    wait for it to finish. Confirm there are no pending changes. Keep Dev
@@ -79,10 +77,10 @@ doesn't pause, stop and check the environment protections in [setup](SETUP.md).
 
 [The shared runner](scripts/release.py) reads Dev Git status. It stops if
 the check fails, either Git head differs from the merge SHA or changes
-remain. It never updates Dev. It calls [Deploy Stage Content][deploy] with explicit
-Dev item IDs. It rechecks Git status after deployment, checks pairing and bindings, then
+remain. It never updates Dev. It calls [Deploy Stage Content][deploy] with
+only the Dev Gold notebook ID. It rechecks Git status, pairing and bindings, then
 runs the data pipeline and validation with `EXPECTED_STATE=feature` in Test.
-The plan's default `baseline` check expects blank aging values. It must
+The plan's default `baseline` check expects the original strict comparison. It must
 not replace the feature check. The runner queries the
 model and saves `test-receipt.json` with the selection, deployment evidence,
 job IDs and results. The runner doesn't use `fabric-cicd` to call the
@@ -104,8 +102,8 @@ run and select **Resume**. After 24 hours the task rejects a pending request.
 In GitHub Actions, select **Review deployments**,
 choose only `caldova-production`, and select **Approve and deploy**.
 
-After approval the runner checks Test again, uses **Test** item IDs for the
-same two items, and repeats processing and checks in practice Production.
+After approval the runner checks Test again, uses the **Test** Gold notebook
+ID, and repeats processing and checks in practice Production.
 Open the Production report and verify the same cards.
 
 A later merge to `dev` doesn't change Test by itself. A second deployment

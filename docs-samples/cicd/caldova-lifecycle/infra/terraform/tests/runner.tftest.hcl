@@ -32,7 +32,7 @@ run "named_reader_environment" {
   variables {
     capacity_id     = null
     capacity_name   = "practice"
-    workspace_names = { Dev = "Shared", Preview = "Isolated", Test = "QA", Production = "Demo" }
+    workspace_names = { Dev = "Shared", Preview = "Isolated Preview", Test = "QA", Production = "Demo" }
     dev_git = {
       provider     = "AzureDevOps"
       organization = "example"
@@ -73,7 +73,7 @@ run "named_reader_environment" {
     condition = (
       length(output.workspace_ids) == 4 &&
       output.workspace_ids.Preview == fabric_workspace.preview[0].id &&
-      fabric_workspace.preview[0].display_name == "Isolated" &&
+      fabric_workspace.preview[0].display_name == "Isolated Preview" &&
       fabric_workspace.preview[0].capacity_id == data.fabric_capacity.practice.id &&
       alltrue([for key, ws in fabric_workspace.practice :
         ws.display_name == var.workspace_names[key] && ws.capacity_id == data.fabric_capacity.practice.id
@@ -93,7 +93,15 @@ run "named_reader_environment" {
 run "duplicate_workspace_names" {
   command = plan
   variables {
-    workspace_names = { Dev = "Shared", Preview = "SHARED", Test = "QA", Production = "Demo" }
+    workspace_names = { Dev = "Shared", Preview = "Team Preview", Test = "SHARED", Production = "Demo" }
+  }
+  expect_failures = [var.workspace_names]
+}
+
+run "unrecognized_preview_name" {
+  command = plan
+  variables {
+    workspace_names = { Dev = "Shared", Preview = "Isolated", Test = "QA", Production = "Demo" }
   }
   expect_failures = [var.workspace_names]
 }

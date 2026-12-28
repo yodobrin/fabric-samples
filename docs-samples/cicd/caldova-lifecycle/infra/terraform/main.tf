@@ -72,6 +72,11 @@ variable "workspace_names" {
     )
     error_message = "Use four distinct, nonempty workspace names without surrounding spaces."
   }
+
+  validation {
+    condition     = var.workspace_names == null ? true : try(endswith(var.workspace_names.Preview, " Preview"), false)
+    error_message = "Name the practice workspace '<prefix> Preview' for the model source action."
+  }
 }
 
 variable "dev_git" {

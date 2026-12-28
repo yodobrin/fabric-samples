@@ -1,108 +1,113 @@
 ---
-title: Add an Ongoing 90+ Days card
-date: 2026-12-24
+title: Fix the Ongoing 90+ Days calculation in Preview
+date: 2026-12-27
 status: preview
 tags: [fabric, cicd, power-bi]
 ---
 
-# Add an Ongoing 90+ Days card
+# Fix the Ongoing 90+ Days calculation in Preview
 
 Complete [setup](../SETUP.md) and [branch out in Fabric](../RUNBOOK.md).
-Use Bash or PowerShell at the root of your clean private clone.
+Keep the unfiltered Dev report open. As of December 31, 2024, recall D
+has been ongoing for 91 days and A for exactly 90. Why does **Ongoing
+90+ Days** count only one of them?
 
-## Isolate Preview before you refresh
+## Check which Warehouse Preview reads
 
-In Preview, check that `VL_Caldova` uses **Default** (October 1) and
-that the pipeline uses Preview's notebooks and storage. In **Lineage view**,
-follow the report to Preview's model. Compare `DatabaseQuery` with the SQL
-host and item ID of Preview's `Caldova_Gold`. The plan can finish while
-the model still reads Dev.
+In Preview, open **Source control** and refresh. Why is the semantic
+model **Uncommitted** before you've edited anything?
+
+The report refers to a model by relative path. That reference follows
+the model into Preview. The model's `DatabaseQuery` uses a SQL server
+and a Warehouse ID instead. A Warehouse named `Caldova_Gold` in each
+workspace doesn't make their addresses interchangeable.
+
+The plan populates Preview's Warehouse. After the model deploys, the
+sample notebook `NB_Configure_Preview_Source` looks up that Warehouse
+in the current workspace. It updates the model and checks the saved
+definition and Automatic SQL connection. The notebook changes the source,
+not Git sync or a refresh. Git still contains Dev's address.
+
+1. In **Monitor**, check that the source notebook succeeded. In **Lineage
+   view**, follow the report to Preview's `Caldova_Recall_Model`.
+2. Review the model under **Changes**. Only the SQL address in
+   `definition/expressions.tmdl` should differ. Compare the server and
+   database with Preview's Warehouse SQL host and item ID. Check the
+   active SQL connection in **Settings** > **Gateway and cloud connections**.
+   Don't undo the change: that would point Preview back to Dev.
+3. In `VL_Caldova`, check that **Default** starts on October 1, 2024.
+   The data pipeline passes the active window to Bronze. The plan's
+   standalone Bronze action uses matching defaults. The library controls
+   which reports enter the calculation, not the model's SQL address.
+
+**Stop before refresh** if the action failed, you can't verify the local
+source, or other changes appear. Matching totals don't prove isolation.
+Open the notebook run in **Monitor**. A name error means the workspace
+name doesn't end in ` Preview`. A connection error means the notebook
+couldn't verify a single Automatic SQL connection against `DatabaseQuery`.
+Have the operator check the workspace name, model permissions and
+connection. Don't overwrite a custom binding or retry a pending update.
+After the operator resolves the cause, rerun the source notebook only
+in Preview and repeat the checks above.
+
+If everything matches, refresh the Preview semantic model. Wait for
+completion in refresh history. Reopen `Caldova_Drug_Recall_Overview`
+without filters. Expect **3 ongoing** and **1 aged**, just like Dev.
+
+## Include day 90
+
+The **Ongoing 90+ Days** measure sums `aged_recall_count`. Follow that
+column to `NB_Gold_Publish` in Preview. Under **The monthly aggregate**,
+find `# Ongoing 90+ Days`. The comparison `> 90` excludes A. Change only
+`> 90` to `>= 90` and save the notebook. Don't edit the report.
+
+Run `NB_Gold_Publish` in Preview with its defaults. It replaces the
+practice summary from the existing Silver data. When it finishes, run
+this query in Preview's `Caldova_Gold`:
+
+```sql
+SELECT SUM(ongoing_recall_count) AS ongoing, SUM(aged_recall_count) AS aged
+FROM dbo.monthly_recall_summary;
+```
+
+Expect **3** and **2**. Refresh Preview's model separately and reopen
+the unfiltered report. Compare the cards:
+
+| Card | Dev | Preview |
+|---|---:|---:|
+| Ongoing recalls | 3 | 3 |
+| Ongoing 90+ Days | 1 | 2 |
+
+A now counts alongside D. B has been open for 89 days. C's latest status
+is closed. If SQL shows 2 but the card shows 1, check the model's source,
+refresh history and report filters before editing the calculation again.
+
+## Share the calculation, not the connection
+
+In **Source control** > **Changes**, review both items. A teammate needs
+the corrected rule, not the address of your Warehouse. Select **only**
+`NB_Gold_Publish` and commit. The notebook should now be **Synced** and
+the model should still be **Uncommitted**.
+
+In your private clone, check the starting commit and the proposed change:
 
 ```console
 git fetch origin
-git switch --track origin/preview/owner
-git rev-parse HEAD origin/dev
-```
-
-Both IDs must match the recorded `CALDOVA_BASE`. If the expression still
-reads Dev, substitute Preview's values below. Run this as one command:
-
-```console
-python scripts/configure-presentation.py --preview-source-only --warehouse-id "<id>" --warehouse-sql-endpoint "<host>"
-git diff
-```
-
-Only the source in `expressions.tmdl` should change. If so, commit this
-setup separately, push and select **Update from Git** in Preview only:
-
-```console
-git commit -am "Use the Preview Warehouse in Preview only"
-git push
-```
-
-After each sync, check the report link, expression and active SQL connection
-under **Gateway and cloud connections**. Both server and database must
-match Preview. Stop if you can't verify them. Refresh the local model and
-open **Recall Overview** without filters. Expect three ongoing recalls
-and no aging card. Matching totals alone don't prove isolation.
-
-## Answer the analyst's question
-
-1. In Fabric, open `NB_Gold_Publish` in Preview. Under **The monthly
-   aggregate**, find `Tutorial: Ongoing 90+ Days`. Remove the `# ` prefix
-   from `F.sum(` through `).alias("aged_recall_count"),` inside `.agg()`.
-   Keep the heading commented. Save the notebook.
-2. Run `PL_Orchestrate_Recall_Medallion`. Check that the refresh succeeds.
-   In Preview's Warehouse, run:
-
-   ```sql
-   SELECT SUM(ongoing_recall_count) AS ongoing, SUM(aged_recall_count) AS aged
-   FROM dbo.monthly_recall_summary;
-   ```
-
-   Expect **3** and **2**. Recall A counts at exactly 90 days. D also
-   qualifies. B is too recent and C's latest status is closed.
-3. Open `Caldova_Drug_Recall_Overview` and switch from **Viewing** to
-   **Editing**. Select **Ongoing recalls**. Use **Copy** and **Paste**
-   on the ribbon. On the copy, select **Ongoing 90+ Days** and clear
-   **Ongoing Recalls**. Under **Format visual** > **General** >
-   **Properties** > **Position**, set **Horizontal** to `524` and
-   **Vertical** to `72`. Save, reopen and compare both cards with SQL.
-   Dev should still have the original report.
-4. In Preview's **Source control**, review and commit the Gold notebook
-   and report together. The calculation feeds the existing measure and
-   the new card displays it. Don't include setup changes.
-
-## Prepare the pull request
-
-Keep Fabric on `preview/owner`. Fetch the commit you just made:
-
-```console
-git fetch origin
-git log -1 --stat origin/preview/owner
 git rev-parse origin/dev
+git log --oneline origin/dev..origin/feature/aged-recalls
+git diff origin/dev...origin/feature/aged-recalls
 ```
 
-Check the author commit ID and confirm Dev hasn't moved from `CALDOVA_BASE`.
-Use the author commit ID below, not the setup commit.
+Expect the recorded `CALDOVA_BASE`, one business commit and one changed
+line in `workspace/NB_Gold_Publish.Notebook/notebook-content.py`.
+Stop if the base moved or any model, report or setup change appears in
+the history. Don't commit an address and then revert it. The address
+would remain in Git history.
 
-```console
-git switch -c feature/aged-recalls origin/dev
-git cherry-pick "<author-commit>"
-git rev-list --parents -1 HEAD
-git diff --stat origin/dev HEAD
-git diff --name-only HEAD origin/preview/owner
-```
-
-The only parent must be the verified Dev commit. Against Dev, expect
-the calculation and one new `visual.json`. Against Preview, expect only
-`expressions.tmdl` if you changed the binding, otherwise no difference.
-Stop if anything else changed. Never merge Preview and then revert its
-source: the address would remain in history.
-
-```console
-git push -u origin feature/aged-recalls
-```
+If the model shows **Conflict**, another author might have changed a
+different file in the same model. Preserve your notebook work and review
+the incoming change with the model owner. Don't blindly accept either
+version. Use a short-lived Preview for this exercise.
 
 Return to the [release guide](../RUNBOOK.md) to open the pull request.
 

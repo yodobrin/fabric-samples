@@ -1,6 +1,6 @@
 ---
 title: Prepare the Caldova practice workspaces
-date: 2026-12-24
+date: 2026-12-27
 status: preview
 tags: [fabric, terraform, cicd, entra]
 ---
@@ -17,7 +17,8 @@ It assigns three of them to `Caldova Practice Pipeline` in this order:
 | Production | Caldova Practice Production |
 
 **Preview** stays empty, outside the pipeline and without release app
-access. Select it when you branch out with a deployment plan. Don't
+access. For this exercise, use a name ending in ` Preview` so the
+plan's source notebook recognizes it. Select it when you branch out. Don't
 create workspaces in the portal before running Terraform.
 
 By default, Terraform also registers **Caldova Practice Release** in
@@ -123,7 +124,7 @@ Terraform-managed identity or replace its grants.
 
 ## Choose how to connect Dev
 
-Choose once, before the first plan. Push the 14 base items to the private
+Choose once, before the first plan. Push the 15 base items to the private
 repository first. Verify that `dev` contains `/workspace` and you can read
 it. Don't point this configuration at the sample fork.
 
@@ -245,7 +246,7 @@ For a correctly initialized connection, refresh **Source control**.
 If only expected
 incoming items remain, use **Update from Git** once, without running a plan.
 If the sync already finished, don't import again. [Verify the initial
-sync][build]: all 14 sample items, including `baseline`, the correct commit,
+sync][build]: all 15 sample items, including `baseline`, the correct commit,
 and no pending changes. If the source is wrong, the connection isn't
 initialized, or there are conflicts or unexpected edits, stop. Don't
 overwrite items to force a clean sync.

@@ -613,14 +613,13 @@ def run_derivability(bindings):
                 raise ValueError(f"unknown measure kind {kind!r} for '{out_name}'")
 
         columns = list(spec["group_by"]) + list(spec["measures"])
-        if EXPECTED_STATE == "baseline":
-            aggregations.append(F.lit(None).cast("long").alias("aged_recall_count"))
-        elif EXPECTED_STATE == "feature":
-            # Independent cutoff for the fixed 2024-12-31 exercise.
-            aged = F.col("is_ongoing") & (F.col("recall_initiation_date") <= F.lit("2024-10-02").cast("date"))
-            aggregations.append(F.sum(F.when(aged, 1).otherwise(0)).alias("aged_recall_count"))
-        else:
+        # Independent cutoffs for the original and corrected results on 2024-12-31.
+        cutoffs = {"baseline": "2024-10-01", "feature": "2024-10-02"}
+        if EXPECTED_STATE not in cutoffs:
             raise ValueError(f"Unknown expected state: {EXPECTED_STATE}")
+        cutoff = F.lit(cutoffs[EXPECTED_STATE]).cast("date")
+        aged = F.col("is_ongoing") & (F.col("recall_initiation_date") <= cutoff)
+        aggregations.append(F.sum(F.when(aged, 1).otherwise(0)).alias("aged_recall_count"))
         columns.append("aged_recall_count")
         expected = (
             silver

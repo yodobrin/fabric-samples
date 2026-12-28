@@ -1,23 +1,24 @@
 ---
 title: "Microsoft Fabric CI/CD: From feature branch to production"
-date: 2026-12-24
+date: 2026-12-28
 status: preview
 tags: [fabric, cicd, deployment-pipelines]
 ---
 
 # Microsoft Fabric CI/CD: From feature branch to production
 
-Which ongoing recalls have been open for at least 90 days? Branch out
-from Dev, enable a calculation in a Fabric notebook and add a card to
-the Power BI report. After review, use GitHub Actions or Azure Pipelines to call a
-Fabric deployment pipeline and promote only the changed items.
+Why does **Ongoing 90+ Days** count only one recall when two qualify?
+Branch out from Dev with a deployment plan. Correct the calculation in
+Preview and prove the result in the Power BI report. After review, use
+GitHub Actions or Azure Pipelines to call a Fabric deployment pipeline
+and promote just the Gold notebook.
 
 **You need a Microsoft Fabric account and access to a capacity.** Sign in
 to [Fabric](https://app.fabric.microsoft.com/home?experience=fabric-developer)
 in your practice tenant.
 Your first goal is to open `Caldova_Drug_Recall_Overview` in Dev.
 On the **Recall Overview** page, look for four total recalls, three
-ongoing recalls, and no aging card.
+ongoing recalls, and **1** on **Ongoing 90+ Days**.
 
 **Preview:** The end-to-end release hasn't been verified yet.
 Use only dedicated practice workspaces, never business data. The sample
@@ -25,13 +26,14 @@ replaces tables, even in the practice workspace named Production.
 
 ## Start here
 
-- **Using Try it on `lab/start`?** Stay in that guide. Use the same
+- **Following the Learn practice path on `lab/start`?** Stay in the tutorial.
+  Use the same
   [named setup](infra/terraform/README.md#name-your-workspaces) and
   stop at pull request review. Don't switch to `dev` or configure a release.
-- **First time?** [Set up the practice environment](SETUP.md).
+- **Running the full release?** [Set up the practice environment](SETUP.md).
   [Terraform](infra/terraform/README.md#choose-how-to-connect-dev)
   requests an initial sync of `/workspace` from the protected `dev`
-  branch into a new Dev workspace. Verify all 14 items, including `baseline`.
+  branch into a new Dev workspace. Verify all 15 items, including `baseline`.
   To connect manually in Fabric instead, set `dev_git = null` before
   provisioning. Verify the original report in Dev, Test and practice Production.
 - **Baseline verified?** [Run the change](RUNBOOK.md). Branch out with a
@@ -53,14 +55,15 @@ only in the October window. The window filters **report date**; age uses
 | Gold monthly groups | 3 | 2 |
 | Total Recalls | 4 | 3 |
 | Ongoing Recalls | 3 | 2 |
-| Ongoing 90+ Days (after change) | 2 | 1 |
+| Ongoing 90+ Days (before) | 1 | 0 |
+| Ongoing 90+ Days (after processing the fix) | 2 | 1 |
 
 All windows end before January 1, 2025. A green job alone isn't the result:
 open **Recall Overview** with no filters and compare the cards to this table.
 
 ## How the solution fits together
 
-The [inventory](sample-manifest.json) lists 14 portable items in `workspace/`
+The [inventory](sample-manifest.json) lists 15 portable items in `workspace/`
 and three [presentation templates](templates/presentation/) that become part
 of the workspace after the Dev Warehouse exists.
 
@@ -68,7 +71,7 @@ of the workspace after the Dev Warehouse exists.
 |---|---|
 | Bronze and Silver Lakehouses | Store reports, distinct recalls and rejects |
 | `Caldova_Gold` Warehouse | Serve the grouped summary to Direct Lake |
-| Seven notebooks | Resolve items, bootstrap, transform, refresh and verify |
+| Eight notebooks | Resolve items, bootstrap, transform, bind, refresh and verify |
 | Two data pipelines | Run the full load and model refresh, or refresh only the model |
 | `VL_Caldova` | Supply the active reporting window and record cap |
 | Two deployment plans | Illustrate dependencies and prepare Preview |
@@ -103,8 +106,11 @@ Compare the first group in `plan.yml` with the item files:
 - Silver's `dependsOn` names the Bronze group. It specifies order, not
   another item ID.
 
-The full plan adds the semantic model after Gold and the report after the
-model. That's why you select it for branch-out. Keep the supplied IDs
+The full plan adds the semantic model after Gold. A model post-action
+runs `NB_Configure_Preview_Source` before the report group. It switches
+the model to the local Warehouse and verifies the Automatic SQL connection.
+You refresh the model separately. Use this plan only in the practice
+workspace named `<prefix> Preview`. Keep the supplied IDs
 intact. An item ID from a workspace URL isn't a Git logical ID.
 
 [base-plan]: workspace/baseline.DeploymentPlan/plan.yml
@@ -114,9 +120,9 @@ intact. An item ID from a workspace URL isn't a Git logical ID.
 [author]: https://learn.microsoft.com/fabric/cicd/deployment-plan/how-to-create-deployment-plan
 
 `Caldova_Drug_Recall_Overview` is a one-page report on drug recalls
-from the Caldova Gold Warehouse. It starts with the original visuals and
-a blank space for the new card. The Warehouse column and model measure
-are already in the baseline. Only the Gold notebook and report change.
+from the Caldova Gold Warehouse. The card, measure and Warehouse column
+already exist. The local model address stays in Preview. Only the Gold
+calculation goes into review.
 
 The code and synthetic fixture are covered by the MIT license in the
 `microsoft/fabric-samples` repository root.

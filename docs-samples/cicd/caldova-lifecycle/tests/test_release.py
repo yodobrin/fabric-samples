@@ -151,7 +151,7 @@ class Practice:
         elif path.endswith("/executeQueries"):
             row = {"[Open]": 3 if stage == "Dev" else 2}
             if "[Ongoing 90+ Days]" in body["queries"][0]["query"]:
-                row["[Aged]"] = self.aged
+                row["[Aged]"] = (1 if stage == "Dev" else 0) if self.aged is None else self.aged
             data = {"results": [{"tables": [{"rows": [row]}]}]}
         else:
             raise AssertionError(path)
@@ -233,7 +233,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.api.jobs, [])
 
     def test_stale_target_evidence_does_not_start_jobs(self):
-        self.api.items["Test"][r.REPORT]["lastDeploymentTime"] = "released"
+        self.api.items["Test"][r.GOLD]["lastDeploymentTime"] = "released"
         with self.assertRaisesRegex(ValueError, "fresh deployment"):
             self.promote()
         self.assertEqual(self.api.jobs, [])
@@ -244,9 +244,9 @@ class ReleaseTests(unittest.TestCase):
         self.promote(receipt)
         self.assertEqual(len(self.api.deployments), 2)
         for stage, request in zip(("Dev", "Test"), self.api.deployments):
-            self.assertEqual({i["sourceItemId"] for i in request["items"]}, {
-                f"{stage}-{name}" for name in ("NB_Gold_Publish", "Caldova_Drug_Recall_Overview")
-            })
+            self.assertEqual(request["items"], [
+                {"sourceItemId": f"{stage}-NB_Gold_Publish", "itemType": "Notebook"}
+            ])
         parameters = {"EXPECTED_STATE": {"type": "string", "value": "feature"}}
         self.assertEqual(self.api.jobs, [(s, kind, params) for s in ("Test", "Production")
                                          for kind, params in (("Pipeline", None),

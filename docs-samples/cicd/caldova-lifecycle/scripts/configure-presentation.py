@@ -38,11 +38,9 @@ def parse_args() -> argparse.Namespace:
                         metavar="DIR", help="Find Dev using applied outputs (default: ../caldova-infra).")
     parser.add_argument("--warehouse-id")
     parser.add_argument("--warehouse-sql-endpoint")
-    parser.add_argument("--preview-source-only", action="store_true",
-                        help="Change only the existing model source on a clean preview/ branch.")
     args = parser.parse_args()
     if args.from_terraform:
-        if args.warehouse_id is not None or args.warehouse_sql_endpoint is not None or args.preview_source_only:
+        if args.warehouse_id is not None or args.warehouse_sql_endpoint is not None:
             parser.error("--from-terraform discovers Dev only. Don't combine it with other options.")
     elif not (args.warehouse_id and args.warehouse_sql_endpoint):
         parser.error("Use --from-terraform or supply both --warehouse-id and --warehouse-sql-endpoint.")
@@ -134,7 +132,7 @@ def main() -> int:
     sources = [path for path in templates.iterdir() if path.is_dir()]
     if {path.name for path in sources} != PRESENTATION:
         raise SystemExit("Expected the original model, report and full plan templates.")
-    if not args.preview_source_only and any(
+    if any(
         (workspace / source.name).exists() for source in sources
     ):
         raise SystemExit("Presentation items already exist. Refusing to overwrite your work.")
@@ -151,19 +149,6 @@ def main() -> int:
         )
 
     target = workspace / MODEL_EXPRESSION
-    if args.preview_source_only:
-        if (Path(git("rev-parse", "--show-toplevel")) != root
-                or not git("branch", "--show-current").startswith("preview/")
-                or git("status", "--porcelain")):
-            raise SystemExit("Use a clean preview/ branch in the private sample repository.")
-        pattern = re.escape(expression).replace(
-            SQL_ENDPOINT_PLACEHOLDER, SQL_HOST
-        ).replace(WAREHOUSE_ID_PLACEHOLDER, GUID_PATTERN.pattern[1:-1])
-        if not target.is_file() or not re.fullmatch(
-            pattern, target.read_text(encoding="utf-8"), re.IGNORECASE
-        ):
-            raise SystemExit("Expected the configured sample expression. Review the model first.")
-
     if args.from_terraform:
         warehouse_id, endpoint = warehouse_in_dev(args.from_terraform)
     else:
@@ -175,10 +160,6 @@ def main() -> int:
         raise SystemExit("Expected a Fabric Warehouse SQL endpoint hostname.")
     expression = expression.replace(WAREHOUSE_ID_PLACEHOLDER, warehouse_id)
     expression = expression.replace(SQL_ENDPOINT_PLACEHOLDER, host[1])
-    if args.preview_source_only:
-        target.write_text(expression, encoding="utf-8")
-        print("Review expressions.tmdl and commit only to Preview. Verify the live connection.")
-        return 0
     for source in sources:
         shutil.copytree(source, workspace / source.name)
     target.write_text(expression, encoding="utf-8")

@@ -1,6 +1,7 @@
 """Exercise the feature-branch example offline, without changing the checkout."""
 
 import ast
+import base64
 import json
 import shutil
 import subprocess
@@ -53,15 +54,12 @@ class ChangeTests(unittest.TestCase):
             for path in (self.root / folder).rglob("*") if path.is_file()
         }
 
-    def test_preview_setup_refuses_dev_and_uncommitted_edits(self):
-        subprocess.run(["git", "init", "-q", "-b", "dev"], cwd=self.root, check=True)
-        args = ("scripts/configure-presentation.py", "--preview-source-only",
+    def test_setup_does_not_overwrite_an_existing_model(self):
+        args = ("scripts/configure-presentation.py",
                 "--warehouse-id", "00000000-0000-0000-0000-000000000002",
                 "--warehouse-sql-endpoint", "preview.datawarehouse.fabric.microsoft.com")
         before = self.snapshot()
-        self.assertIn("clean preview/", self.run_script(*args, success=False))
-        subprocess.run(["git", "switch", "-qc", "preview/owner"], cwd=self.root, check=True)
-        self.assertIn("clean preview/", self.run_script(*args, success=False))
+        self.assertIn("Refusing to overwrite", self.run_script(*args, success=False))
         self.assertEqual(before, self.snapshot())
 
     def test_gold_write_is_transactional(self):
@@ -96,24 +94,89 @@ class ChangeTests(unittest.TestCase):
         self.check_presentation()
 
     def test_query_not_title_selects_the_aging_measure(self):
-        with patch.object(ci, "ROOT", self.root), patch.object(ci, "WORKSPACE", self.workspace):
-            if not ci.aging_card():
-                subprocess.run(["git", "apply", "-p2", "--directory=workspace",
-                                str(ROOT / "tests/fixtures/reader-change.patch")],
-                               cwd=self.root, check=True)
-            path = self.root / ci.aging_card()
-            card = json.loads(path.read_bytes())
-            values = card["visual"]["query"]["queryState"]["Values"]["projections"]
-            values[0]["field"]["Measure"]["Property"] = "Ongoing Recalls"
-            path.write_text(json.dumps(card))
-            with self.assertRaisesRegex(ValueError, "copied card"):
-                ci.aging_card()
+        ci.check_aging_card(self.workspace)
+        path, = [p for p in (self.workspace / ci.VISUALS).glob("*/visual.json")
+                 if "Ongoing 90+ Days" in p.read_text()]
+        card = json.loads(path.read_bytes())
+        values = card["visual"]["query"]["queryState"]["Values"]["projections"]
+        values[0]["field"]["Measure"]["Property"] = "Ongoing Recalls"
+        path.write_text(json.dumps(card))
+        with self.assertRaisesRegex(ValueError, "existing card"):
+            ci.check_aging_card(self.workspace)
 
     def test_review_rejects_setup_or_incomplete_change(self):
         card = "workspace/report/visual.json"
-        for paths in ([card], [ci.NOTEBOOK], [card, ci.NOTEBOOK, f"workspace/{MODEL}/expressions.tmdl"]):
+        for paths in ([], [card], [ci.NOTEBOOK, card], [ci.NOTEBOOK, f"workspace/{MODEL}/expressions.tmdl"]):
             with self.assertRaisesRegex(ValueError, "Review"):
-                ci.check_exercise("dev", paths, card)
+                ci.check_exercise("dev", paths)
+
+    def test_review_rejects_unrelated_notebook_edits(self):
+        original = b'("recall_initiation_date") > 90)\n'
+        changed = original.replace(b"> 90", b">= 90") + b"# unrelated\n"
+        with patch.object(ci.subprocess, "check_output", side_effect=[original, changed]):
+            with self.assertRaisesRegex(ValueError, "Change only"):
+                ci.check_exercise("dev", [ci.NOTEBOOK])
+
+    def test_review_rejects_reverted_model_address_in_history(self):
+        original = ci.BOUNDARY.encode()
+        with patch.object(ci.subprocess, "check_output",
+                          side_effect=[original, ci.CORRECTED.encode()]), \
+                patch.object(ci, "git", side_effect=["", "model edit"]):
+            with self.assertRaisesRegex(ValueError, "feature history"):
+                ci.check_exercise("dev", [ci.NOTEBOOK])
+
+    def test_preview_source_action(self):
+        notebook = self.workspace / "NB_Configure_Preview_Source.Notebook/notebook-content.py"
+        utils = Mock()
+        utils.runtime.context = {"currentWorkspaceId": "00000000-0000-0000-0000-000000000004"}  # pii-allow: synthetic fixture
+        utils.credentials.getToken.return_value = "mock"
+        scope = {"notebookutils": utils}
+        source = notebook.read_text().split("\nconfigure()\n")[0]
+        exec(compile(source, str(notebook), "exec"), scope)
+        wid = "00000000-0000-0000-0000-000000000002"
+        old = "00000000-0000-0000-0000-000000000001"
+        host = "preview.datawarehouse.fabric.microsoft.com"
+        current = "example.datawarehouse.fabric.microsoft.com;" + old
+        target = host + ";" + wid
+        expression = "definition/expressions.tmdl"
+        template = (self.root / "templates/presentation" / MODEL / "expressions.tmdl").read_text()
+        sql = template.replace("REPLACE_WITH_TARGET_WAREHOUSE_SQL_ENDPOINT", current.split(";")[0])
+        files = {expression: sql.replace("REPLACE_WITH_TARGET_WAREHOUSE_ID", old).encode(),
+                 "definition/model.tmdl": b"model Model\n"}
+        writes = []
+
+        def call(path, body=None):
+            if path == scope["root"][:-1]:
+                return {"displayName": "Practice Preview"}
+            if path.endswith("/warehouses/" + wid):
+                return {"properties": {"connectionString": "tcp:" + host + ",1433"}}
+            if path.endswith("/updateDefinition"):
+                writes.append(body)
+                files.update({r["path"]: base64.b64decode(r["payload"])
+                              for r in body["definition"]["parts"]})
+                return
+            self.fail(f"Unexpected operation: {path}")
+
+        scope.update(call=call, item=Mock(side_effect=lambda kind, name: wid if kind == "Warehouse" else old),
+                     definition=lambda path: files.copy(), connection=Mock(return_value="wrong"))
+        with self.assertRaisesRegex(RuntimeError, "disagree"):
+            scope["configure"]()
+        self.assertFalse(writes)
+        scope["connection"].side_effect = [current, target, target, target]
+        scope["configure"]()
+        scope["configure"]()
+        self.assertEqual(len(writes), 1)
+        self.assertIn(f'Sql.Database("{host}", "{wid}")'.encode(), files[expression])
+        self.assertEqual(files["definition/model.tmdl"], b"model Model\n")
+        scope["connection"].side_effect = [target]
+        files[expression] += b"\nexpression AnotherSource = 1\n"
+        with self.assertRaisesRegex(RuntimeError, "DatabaseQuery"):
+            scope["configure"]()
+        self.assertEqual(len(writes), 1)
+        scope["call"] = Mock(return_value={"displayName": "Practice Dev"})
+        with self.assertRaisesRegex(RuntimeError, "Preview"):
+            scope["configure"]()
+        scope["call"].assert_called_once_with(scope["root"][:-1])
 
     def check_bootstrap(self):
         sql = (self.workspace / TABLE).read_text(encoding="utf-8").split(";")[0].strip()

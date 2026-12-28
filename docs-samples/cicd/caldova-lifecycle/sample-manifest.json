@@ -1,12 +1,12 @@
 {
   "name": "caldova-lifecycle",
   "displayName": "Caldova lifecycle sample",
-  "version": "0.1.0-preview",
+  "version": "0.2.0-preview",
   "status": "local-rehearsal-only",
   "workspaceDirectory": "workspace",
   "presentationTemplateDirectory": "templates/presentation",
-  "itemCount": 17,
-  "baseItemCount": 14,
+  "itemCount": 18,
+  "baseItemCount": 15,
   "presentationTemplateItemCount": 3,
   "items": {
     "Lakehouse": [
@@ -23,6 +23,7 @@
       "NB_Gold_Publish",
       "NB_Bootstrap_Warehouse",
       "NB_Validate_Environment",
+      "NB_Configure_Preview_Source",
       "NB_Refresh_Caldova_Model"
     ],
     "DataPipeline": [
@@ -57,6 +58,7 @@
         "goldSummaryRows": 3,
         "recallCount": 4,
         "ongoingRecallCount": 3,
+        "baselineAgedRecallCount": 1,
         "enhancedAgedRecallCount": 2
       },
       {
@@ -68,6 +70,7 @@
         "goldSummaryRows": 2,
         "recallCount": 3,
         "ongoingRecallCount": 2,
+        "baselineAgedRecallCount": 0,
         "enhancedAgedRecallCount": 1
       }
     ],

@@ -113,7 +113,7 @@ def check_publish_and_gate(spark, silver, frame, enhanced):
     sql, = connection.prepareStatement.call_args.args
     columns = frame.columns
     check("insert columns", sql.split("(", 1)[1].split(")")[0].split(", "), columns)
-    check("aging column selected", "aged_recall_count" in columns, enhanced)
+    check("aging column selected", "aged_recall_count" in columns, True)
     rows, values = [], {}
     for method, args, _ in connection.prepareStatement.return_value.method_calls:
         if method == "executeUpdate":
@@ -128,8 +128,6 @@ def check_publish_and_gate(spark, silver, frame, enhanced):
             check("supported setter", method in ("setLong", "setString"), True)
             values[args[0]] = args[1]
     gold = spark.createDataFrame(rows, frame.schema)
-    if not enhanced:
-        gold = gold.withColumn("aged_recall_count", F.lit(None).cast("long"))
 
     validator = (WORKSPACE / "NB_Validate_Environment.Notebook/notebook-content.py").read_text()
     scope = run_cells("Validate_Environment", spark=spark)
@@ -214,27 +212,23 @@ def check_window(spark, window, params, gate, enhanced):
 
     # Month, class, category, recalls, firms, ongoing, latest report, aged ongoing.
     groups = [
-        ("2024-12-01", "Class I", "Contamination or sterility", 2, 1, 2, "2024-12-02", 1),
+        ("2024-12-01", "Class I", "Contamination or sterility", 2, 1, 2, "2024-12-02", int(enhanced)),
         ("2024-12-01", "Class II", "Labeling or packaging", 1, 1, 0, "2024-12-03", 0),
     ]
     if wide:
         groups.append(("2024-10-01", "Class III", "Potency or strength", 1, 1, 1, "2024-10-04", 1))
-    if enhanced and "aged_recall_count" not in gold["summary_df"].columns:
-        raise AssertionError("--enhanced requires aged_recall_count in NB_Gold_Publish")
     actual = [
         (r.month_start.isoformat(), r.classification, r.reason_category, r.recall_count,
-         r.affected_firm_count, r.ongoing_recall_count, r.latest_report_date.isoformat())
-        + ((r.aged_recall_count,) if enhanced else ()) for r in summary
+         r.affected_firm_count, r.ongoing_recall_count, r.latest_report_date.isoformat(),
+         r.aged_recall_count) for r in summary
     ]
-    check("Gold groups", sorted(actual), sorted(g if enhanced else g[:-1] for g in groups))
+    check("Gold groups", sorted(actual), sorted(groups))
     check("recalls", sum(r.recall_count for r in summary), window["recallCount"])
     ongoing = sum(r.ongoing_recall_count for r in summary)
     check("ongoing", ongoing, window["ongoingRecallCount"])
-    detail = f"ongoing={ongoing}"
-    if enhanced:
-        aged = sum(r.aged_recall_count for r in summary)
-        check("aged", aged, window["enhancedAgedRecallCount"])
-        detail += f", aged={aged}"
+    aged = sum(r.aged_recall_count for r in summary)
+    check("aged", aged, window["enhancedAgedRecallCount" if enhanced else "baselineAgedRecallCount"])
+    detail = f"ongoing={ongoing}, aged={aged}"
     print(f"PASS {'/'.join(window['valueSets'])}: Bronze={len(raw)}, Silver={len(accepted)}, "
           f"rejected={len(rejected)} ({ratio:.2%}), Gold groups={len(summary)}, {detail}")
     check_publish_and_gate(spark, silver["silver_df"], gold["summary_df"], enhanced)
@@ -243,7 +237,7 @@ def check_window(spark, window, params, gate, enhanced):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--enhanced", action="store_true", help="Also check aged_recall_count.")
+    parser.add_argument("--enhanced", action="store_true", help="Require the inclusive 90-day result.")
     args = parser.parse_args()
     if sys.version_info[:2] != (3, 11):
         raise SystemExit("Use Python 3.11 and install requirements-data.txt.")
