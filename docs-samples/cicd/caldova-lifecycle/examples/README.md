@@ -1,6 +1,6 @@
 ---
 title: Fix the Ongoing 90+ Days calculation in Preview
-date: 2026-12-27
+date: 2026-12-28
 status: preview
 tags: [fabric, cicd, power-bi]
 ---
@@ -31,11 +31,18 @@ not Git sync or a refresh. Git still contains Dev's address.
 1. In **Monitor**, check that the source notebook succeeded. In **Lineage
    view**, follow the report to Preview's `Caldova_Recall_Model`.
 2. Review the model under **Changes**. Only the SQL address in
-   `definition/expressions.tmdl` should differ. Compare the server and
-   database with Preview's Warehouse SQL host and item ID. Check the
-   active SQL connection in **Settings** > **Gateway and cloud connections**.
-   Don't undo the change: that would point Preview back to Dev.
-3. In `VL_Caldova`, check that **Default** starts on October 1, 2024.
+   `definition/expressions.tmdl` should differ. Don't undo the change:
+   that would point Preview back to Dev.
+3. From your local clone root, [check the live report](../README.md#python-command-guide)
+   against Preview's model and Warehouse:
+
+   ```console
+   python scripts/verify-report.py Preview
+   ```
+
+   If you applied Terraform inside the clone, append
+   `--from-terraform infra/terraform`. Expect `PASS` for Preview, not Dev.
+4. In `VL_Caldova`, check that **Default** starts on October 1, 2024.
    The data pipeline passes the active window to Bronze. The plan's
    standalone Bronze action uses matching defaults. The library controls
    which reports enter the calculation, not the model's SQL address.

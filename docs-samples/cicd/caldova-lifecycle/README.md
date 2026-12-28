@@ -127,6 +127,60 @@ calculation goes into review.
 The code and synthetic fixture are covered by the MIT license in the
 `microsoft/fabric-samples` repository root.
 
+## Python command guide
+
+Run commands from the root of your extracted sample. This is a reference,
+not a sequence. Follow the tutorial for when to run each command.
+
+### Setup and verification
+
+These commands use Python 3.11 without extra Python packages.
+
+* **Check the files.** `python scripts/validate-package.py` checks the
+  original inventory and templates. Add `--configured` after you generate
+  the presentation items to check the expanded inventory and model file.
+  Neither mode contacts Fabric.
+* **Prepare Azure Repos inputs.** `python scripts/prepare-terraform.py`
+  checks the pushed branch and Azure CLI tenant, prompts for capacity and
+  workspace names, and creates `../caldova-infra`. It doesn't apply Terraform.
+* **Connect the local model.** `python scripts/configure-presentation.py --from-terraform`
+  reads the Dev workspace ID from Terraform and looks up `Caldova_Gold`
+  in Fabric. It copies the model, report, and full plan into `workspace/`
+  and sets the model's SQL address. You still need to commit, push and sync.
+* **Verify the live report.** `python scripts/verify-report.py Dev` uses
+  `terraform output` to identify Dev and `az rest` to read Fabric and Power BI
+  metadata. It checks the report's model ID and the model's SQL server and
+  database against Dev's Warehouse. Replace `Dev` with `Preview`, `Test`, or
+  `Production` to check that workspace. Expect `PASS` for the workspace you
+  chose. On `STOP`, resolve the mismatch before refreshing. This doesn't
+  test SQL read access or change the workspace.
+
+Both the configuration and verification scripts use `../caldova-infra`
+by default when reading Terraform outputs. If you applied Terraform inside
+the clone, use `--from-terraform infra/terraform` with either script.
+
+### Offline checks and hosted releases
+
+For local checks, use the [maintainer environment](windows-validation.md#2-rehearse-locally)
+with Python 3.11, Java 17 and `requirements-ci.txt`. These checks are optional
+for the Learn practice path.
+
+* `python scripts/check-data.py` runs the sample transformations in local
+  Spark for both reporting windows. Add `--enhanced` to check that Gold
+  includes recalls open for exactly 90 days.
+* `python scripts/ci.py` runs package, reference, report, unit and Spark
+  checks. `--base <commit>` also checks the Git changes against that commit.
+  The release job adds `--release` to write the selection to `release.json`.
+* `python examples/rehearse.py` starts from an unconfigured sample and
+  demonstrates the failing case and the fix in a temporary Git repository.
+  It checks that only the Gold notebook would ship. It doesn't deploy.
+
+**Hosted workflow only:** `python scripts/release.py baseline` verifies the
+seeded stages and report values without deploying. The workflow uses `test`
+instead of `baseline` to deploy to Test and record `test-receipt.json`.
+After approval, `production` verifies that receipt and promotes from Test.
+Both deployment targets process data in live practice workspaces.
+
 ## Maintainer checks
 
 For offline regression testing on an unconfigured copy, see the

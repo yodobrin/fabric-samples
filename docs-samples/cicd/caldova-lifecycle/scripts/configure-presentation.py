@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+"""Connect the local report templates to the Dev Warehouse before the second sync.
+
+Run `python scripts/configure-presentation.py --from-terraform` from the
+clone root. The flag reads Dev from Terraform outputs in ../caldova-infra.
+Supply `--from-terraform infra/terraform` if you applied Terraform there.
+Azure CLI reads the live Warehouse ID and SQL host. The script copies the
+model, report, and full plan into workspace/ and edits only the copied model.
+Review the files before committing. This command doesn't update Fabric.
+"""
 
 import argparse
 import json

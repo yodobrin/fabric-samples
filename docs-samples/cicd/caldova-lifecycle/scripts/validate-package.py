@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+"""Check the local sample inventory and definitions without contacting Fabric.
+
+Run `python scripts/validate-package.py` after extracting the ZIP to check
+the portable items and templates. After configuring the presentation, run
+`python scripts/validate-package.py --configured` to check the expanded
+workspace and the generated model instead. Neither command edits files or
+verifies the live Warehouse connection.
+"""
 
 import argparse
 import hashlib

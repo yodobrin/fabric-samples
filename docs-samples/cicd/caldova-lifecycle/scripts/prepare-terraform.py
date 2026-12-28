@@ -1,4 +1,10 @@
-"""Prepare a private Terraform directory from a pushed Caldova Azure Repos clone."""
+"""Prepare the Azure Repos inputs for Terraform without creating cloud resources.
+
+Run `python scripts/prepare-terraform.py` from the pushed clone on lab/start
+or dev. `git ls-remote` checks that origin has your commit. `az account show`
+identifies the tenant. Confirm both before entering your capacity and names.
+The command creates ../caldova-infra beside the clone. Keep it private.
+"""
 
 import json
 import re

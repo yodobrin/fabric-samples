@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Run the Caldova transformation cells in local Spark, without Fabric storage or jobs."""
+"""Test the Caldova transformations on fictional data in local Spark.
+
+Run `python scripts/check-data.py` with Python 3.11, Java 17 and the packages
+in requirements-data.txt. It checks both reporting windows against the
+original calculation. After correcting Gold, add `--enhanced` to require
+that recalls aged exactly 90 days count. No Fabric jobs or storage are used.
+"""
 
 import argparse
 import ast

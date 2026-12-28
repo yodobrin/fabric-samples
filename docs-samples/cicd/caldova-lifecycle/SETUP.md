@@ -1,6 +1,6 @@
 ---
 title: Set up the Caldova sample
-date: 2026-12-27
+date: 2026-12-28
 status: preview
 tags: [fabric, git, terraform, deployment-pipelines]
 ---
@@ -245,8 +245,20 @@ you add next.
    approval and successful checks, merge it. In Dev, select **Update from
    Git**. Verify all 18
    [sample items](sample-manifest.json) and no pending changes.
-4. Check the report points at the Dev model and that its `DatabaseQuery`
-   uses the Dev SQL host and Warehouse ID. Configure the model connection
+4. From the clone root, check that the live report uses the Dev model
+   and that the model's SQL host and database match Dev's Warehouse:
+
+   ```console
+   python scripts/verify-report.py Dev
+   ```
+
+   If you applied Terraform inside the clone, append
+   `--from-terraform infra/terraform`. Use your setup account. Power BI
+   requires model write permission to read the data sources. Expect
+   `PASS: Dev report uses Caldova_Recall_Model and local Caldova_Gold.`
+   If the check fails, stop and review the workspace and connection.
+   [The verifier](README.md#python-command-guide) doesn't test SQL access.
+   For the full release, configure the model connection
    with a fixed identity that can read that Warehouse. For the automated
    DAX check, avoid SSO and row-level security [limitations][query].
 5. Run `PL_Orchestrate_Recall_Medallion` with the defaults, then
@@ -276,8 +288,9 @@ Complete Dev to Test before repeating from Test to practice Production.
    In the target stage's [deployment rules][rules], add a data source rule
    for the semantic model. Map its SQL server and database to the target
    Warehouse hostname and item ID. Redeploy the model to apply the rule.
-   Configure its fixed-identity connection. Verify the report's model and
-   the model's source before processing. Stop if either is upstream.
+   Configure its fixed-identity connection. Repeat the report check above,
+   replacing `Dev` with `Test` or `Production`. Don't process data until
+   you see `PASS` for the target workspace.
 4. Repeat the [schema check](#check-the-warehouse-before-loading-data) in
    the target Warehouse. Run `NB_Bootstrap_Warehouse` only for a missing
    table. Then run `PL_Orchestrate_Recall_Medallion` and

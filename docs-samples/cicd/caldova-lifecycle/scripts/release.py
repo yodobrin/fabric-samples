@@ -1,4 +1,11 @@
-"""Promote the reviewed Caldova exercise between pre-seeded practice stages."""
+"""Verify the baseline or promote the reviewed Gold change in live Fabric.
+
+The hosted workflow runs `python scripts/release.py baseline` to check the
+seeded workspaces without deploying. The `test` target deploys the selection
+in release.json, processes Test data and writes test-receipt.json. After
+approval, `production` rechecks that receipt and promotes from Test.
+These last two targets change live workspaces. Don't run them during setup.
+"""
 
 import argparse
 import json

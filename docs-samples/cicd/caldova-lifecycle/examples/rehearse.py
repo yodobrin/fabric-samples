@@ -1,4 +1,10 @@
-"""Rehearse the feature and release selection locally, with no remote or tenant."""
+"""Rehearse the 90-day correction and release selection without deploying.
+
+Run `python examples/rehearse.py` from an unconfigured sample with the CI
+dependencies installed. It creates a temporary Git repository, demonstrates
+the failing boundary case, applies the fix there, and checks that release.json
+selects only the Gold notebook. It doesn't change your checkout or Fabric.
+"""
 
 import json
 from pathlib import Path

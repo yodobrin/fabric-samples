@@ -1,4 +1,10 @@
-"""Run the same offline checks in a checkout, Azure Pipelines or GitHub Actions."""
+"""Validate the sample and the proposed Git change without deploying it.
+
+`python scripts/ci.py` checks item references, the report card, unit tests
+and Spark results. In a standalone clone, `--base <commit>` also compares
+HEAD with the specified ancestor to check the PR scope. The release job
+adds `--release` to require the Gold-only fix and write release.json.
+"""
 
 import argparse
 import json
