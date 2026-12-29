@@ -388,6 +388,27 @@ Complete Dev to Test before repeating from Test to practice Production.
    Leave SSO off. Select **Create**, select the new connection in **Maps to**,
    then select **Apply**. Reopen the settings and confirm the mapping.
    Don't use personal credentials or the release app for these connections.
+
+   From the clone root, check the saved mapping for the current stage.
+   Use the exact connection name you chose. If you applied Terraform in
+   the clone, append `--from-terraform infra/terraform`.
+
+   **Test:**
+
+   ```sh
+   python scripts/verify-report.py Test --connection "Caldova Gold Test"
+   ```
+
+   **Production:**
+
+   ```sh
+   python scripts/verify-report.py Production --connection "Caldova Gold Production"
+   ```
+
+   Expect `PASS` for both routing and the mapping with Workspace identity
+   and SSO off. If you see `Automatic`, select the existing connection in
+   **Maps to**, select **Apply**, and run the check again. Don't create a
+   duplicate. The next step tests whether the model can read the data.
 5. Repeat the [schema check](#check-the-warehouse-before-loading-data) in
    the target Warehouse. Run `NB_Bootstrap_Warehouse` only for a missing
    table. Then run `PL_Orchestrate_Recall_Medallion` and

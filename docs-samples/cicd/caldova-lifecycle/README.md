@@ -151,8 +151,11 @@ These commands use Python 3.11 without extra Python packages.
   metadata. It checks the report's model ID and the model's SQL server and
   database against Dev's Warehouse. Replace `Dev` with `Preview`, `Test`, or
   `Production` to check that workspace. Expect `PASS` for the workspace you
-  chose. On `STOP`, resolve the mismatch before refreshing. This doesn't
-  test SQL read access or change the workspace.
+  chose. After you apply a cloud connection in Test or Production, add
+  `--connection "Caldova Gold Test"` or `--connection "Caldova Gold Production"`
+  to check the saved mapping and authentication settings. On `STOP`,
+  resolve the mismatch before refreshing. Neither check tests SQL read
+  access or changes the workspace.
 
 Both the configuration and verification scripts use `../caldova-infra`
 by default when reading Terraform outputs. If you applied Terraform inside

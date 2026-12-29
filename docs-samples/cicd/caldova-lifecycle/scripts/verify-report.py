@@ -7,8 +7,10 @@ if you applied Terraform there instead of in ../caldova-infra.
 
 `az rest --method get` reads the Fabric items and Power BI report and data
 sources. PASS means the report uses the local model and its SQL server and
-database match the local Warehouse. This doesn't test SQL permissions, load
-data, refresh the model, or change connections.
+database match the local Warehouse. After applying the cloud connection, run
+`python scripts/verify-report.py Test --connection "Caldova Gold Test"` to
+also check the saved mapping and workspace identity settings. Neither mode
+tests SQL permissions, loads data, refreshes the model, or changes connections.
 """
 
 import argparse
@@ -31,7 +33,8 @@ def read_json(*command):
     except (subprocess.CalledProcessError, json.JSONDecodeError) as exc:
         if command[0] == "terraform":
             raise ValueError("Check the directory where you applied Terraform.") from exc
-        raise ValueError("Check Azure CLI sign-in, workspace access and model write permission.") from exc
+        raise ValueError("Check Azure CLI sign-in, workspace access, model write "
+                         "permission and access to the cloud connection.") from exc
 
 
 def guid(value, label):
@@ -55,7 +58,36 @@ def workspace_id(stage, directory, az):
     return guid(workspaces[stage], f"{stage} workspace ID")
 
 
-def verify(stage, directory):
+def check_connection(stage, name, bindings, host, database, get_json):
+    if len(bindings) != 1:
+        raise ValueError(f"Expected one saved SQL connection for the {stage} model.")
+    binding = bindings[0]
+    mode = binding.get("connectivityType")
+    if mode != "ShareableCloud" or not binding.get("id"):
+        raise ValueError(
+            f"{stage} model connection: {mode or 'unknown'}. In Gateway and cloud "
+            f"connections, select Maps to > {name}, then Apply."
+        )
+    connection_id = guid(binding["id"], "bound connection ID")
+    connection = get_json(f"{FABRIC}/v1/connections/{connection_id}", FABRIC)
+    if (guid(connection["id"], "cloud connection ID") != connection_id
+            or connection["connectivityType"] != "ShareableCloud"
+            or connection["displayName"] != name):
+        raise ValueError(f"Check Maps to in {stage}. Select {name}, then Apply.")
+    for item in (binding, connection):
+        details = item["connectionDetails"]
+        if (details["type"] != "SQL"
+                or str(details["path"]).lower() != f"{host};{database}"):
+            raise ValueError(f"The cloud connection doesn't match Caldova_Gold in {stage}.")
+    auth = connection["credentialDetails"]
+    if auth.get("credentialType") != "WorkspaceIdentity" or auth.get("singleSignOnType") != "None":
+        raise ValueError(f"Check {name}: select Workspace identity and turn off SSO.")
+    if (auth.get("connectionEncryption") != "Encrypted"
+            or connection.get("privacyLevel") != "Organizational"):
+        raise ValueError(f"Check {name}: use Encrypted and Organizational.")
+
+
+def verify(stage, directory, connection_name=None):
     az = shutil.which("az")
     if not az:
         raise ValueError("Install Azure CLI and check that az is on PATH.")
@@ -63,9 +95,12 @@ def verify(stage, directory):
     fabric = f"{FABRIC}/v1/workspaces/{workspace}"
     powerbi = f"https://api.powerbi.com/v1.0/myorg/groups/{workspace}"
 
-    def get(url, resource):
-        page = read_json(az, "rest", "--method", "get", "--url", url,
+    def get_json(url, resource):
+        return read_json(az, "rest", "--method", "get", "--url", url,
                          "--resource", resource, "-o", "json")
+
+    def get(url, resource):
+        page = get_json(url, resource)
         if not isinstance(page, dict) or not isinstance(page.get("value"), list):
             raise ValueError("Unexpected REST response. Check workspace access.")
         if page.get("continuationToken") or page.get("continuationUri") or page.get("@odata.nextLink"):
@@ -95,8 +130,12 @@ def verify(stage, directory):
     host = endpoint.strip().lower().removeprefix("tcp:").split(",")[0].split(":")[0]
     if not host or host != str(source["server"]).lower():
         raise ValueError(f"The SQL server doesn't match Caldova_Gold in {stage}.")
-    if guid(source["database"], "SQL database ID") != guid(gold["id"], "Warehouse ID"):
+    database = guid(gold["id"], "Warehouse ID")
+    if guid(source["database"], "SQL database ID") != database:
         raise ValueError(f"The database isn't the Caldova_Gold item ID in {stage}.")
+    if connection_name is not None:
+        bindings = get(f"{fabric}/items/{model_id}/connections", FABRIC)
+        check_connection(stage, connection_name, bindings, host, database, get_json)
 
 
 def main():
@@ -105,14 +144,22 @@ def main():
                         help="Workspace key in Terraform's workspace_ids output.")
     parser.add_argument("--from-terraform", default="../caldova-infra", metavar="DIR",
                         help="Applied Terraform directory (default: ../caldova-infra).")
+    parser.add_argument("--connection", metavar="NAME",
+                        help="Check the Test or Production workspace identity connection after Apply.")
     args = parser.parse_args()
+    if args.connection is not None and (
+            args.stage not in ("Test", "Production") or not args.connection.strip()):
+        parser.error("--connection requires Test or Production and a nonempty connection name.")
     try:
-        verify(args.stage, args.from_terraform)
+        verify(args.stage, args.from_terraform, args.connection)
     except (KeyError, TypeError):
         sys.exit(f"STOP: Incomplete {args.stage} connection details. Check the sync and model settings.")
     except ValueError as exc:
         sys.exit(f"STOP: {exc}")
     print(f"PASS: {args.stage} report uses Caldova_Recall_Model and local Caldova_Gold.")
+    if args.connection:
+        print(f"PASS: {args.stage} model maps to {args.connection} with Workspace identity and SSO off.")
+        print("SQL read access isn't tested. Check the pipeline refresh and report.")
 
 
 if __name__ == "__main__":

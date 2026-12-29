@@ -32,18 +32,24 @@ class ReportTests(unittest.TestCase):
         if cmd[0] == "terraform":
             self.assertEqual(cmd[1:4], ("-chdir=infra/terraform", "output", "-json"))
             return json.dumps({"runner_tenant_id": self.tenant, "workspace_ids": {
-                "Dev": str(uuid4()), "Preview": self.preview}}[cmd[-1]])
+                "Dev": str(uuid4()), "Preview": self.preview, self.stage: self.preview}}[cmd[-1]])
         if cmd[1] == "account":
             return json.dumps(self.account)
         self.assertEqual(cmd[:4], ("az.cmd", "rest", "--method", "get"))
         url = cmd[cmd.index("--url") + 1]
+        if url.startswith("https://api.fabric.microsoft.com/v1/connections/"):
+            self.assertTrue(url.endswith("/" + self.connection["id"]))
+            return json.dumps(self.connection)
         self.assertIn(f"/{self.preview}/", url)
+        if url.endswith("/connections"):
+            self.assertTrue(url.endswith(f"/items/{self.model}/connections"))
         if url.endswith("/datasources"):
             self.assertTrue(url.endswith(f"/datasets/{self.model}/datasources"))
         return json.dumps({"value": self.responses[url.split("/")[-1]]})
 
-    def run_check(self):
-        with patch("sys.argv", [str(SCRIPT), "Preview", "--from-terraform", "infra/terraform"]), \
+    def run_check(self, stage="Preview", *args):
+        self.stage = stage
+        with patch("sys.argv", [str(SCRIPT), stage, "--from-terraform", "infra/terraform", *args]), \
                 patch("shutil.which", return_value="az.cmd"), \
                 patch("subprocess.check_output", side_effect=self.command):
             runpy.run_path(str(SCRIPT), run_name="__main__")
@@ -78,3 +84,48 @@ class ReportTests(unittest.TestCase):
         with patch.object(self, "command", side_effect=subprocess.CalledProcessError(1, "terraform")), \
                 self.assertRaisesRegex(SystemExit, "STOP: .*Terraform"):
             self.run_check()
+
+    def cloud_setup(self, name):
+        source = {"type": "SQL", "path": f"{self.sql['server']};{self.gold}"}
+        self.binding = {"connectivityType": "ShareableCloud", "id": str(uuid4()),
+                        "connectionDetails": source}
+        self.responses["connections"] = [self.binding]
+        self.connection = {
+            **self.binding, "displayName": name, "privacyLevel": "Organizational",
+            "credentialDetails": {"credentialType": "WorkspaceIdentity",
+                                  "singleSignOnType": "None", "connectionEncryption": "Encrypted"},
+        }
+
+    def test_created_but_not_applied_passes_only_routing(self):
+        self.responses["connections"] = [{"connectivityType": "Automatic"}]
+        with patch("builtins.print") as output:
+            self.run_check("Test")
+            output.reset_mock()
+            with self.assertRaisesRegex(SystemExit, "Automatic.*Maps to > Caldova Gold Test.*Apply"):
+                self.run_check("Test", "--connection", "Caldova Gold Test")
+            output.assert_not_called()
+
+    def test_saved_workspace_identity_connection(self):
+        for stage, name in (("Test", "Caldova Gold Test WI"), ("Production", "Caldova Gold Production")):
+            self.cloud_setup(name)
+            with self.subTest(stage=stage), patch("builtins.print") as output:
+                self.run_check(stage, "--connection", name)
+                output.assert_any_call(
+                    f"PASS: {stage} model maps to {name} with Workspace identity and SSO off.")
+
+    def test_wrong_cloud_connection_or_settings_never_pass(self):
+        self.cloud_setup("Caldova Gold Test")
+        auth = self.connection["credentialDetails"]
+        for item, key, wrong, message in [
+            (self.connection, "displayName", "Caldova Gold Production", "Maps to"),
+            (self.binding, "connectivityType", "PersonalCloud", "Maps to"),
+            (self.connection, "connectionDetails", {"type": "SQL", "path": "dev;other"}, "Caldova_Gold"),
+            (auth, "credentialType", "OAuth2", "Workspace identity"),
+            (auth, "singleSignOnType", "AzureAD", "SSO"),
+            (auth, "singleSignOnType", None, "SSO"),
+            (auth, "connectionEncryption", "NotEncrypted", "Encrypted"),
+            (self.connection, "privacyLevel", "Public", "Organizational"),
+        ]:
+            with self.subTest(key=key), patch.dict(item, {key: wrong}), \
+                    self.assertRaisesRegex(SystemExit, "STOP: .*" + message):
+                self.run_check("Test", "--connection", "Caldova Gold Test")
