@@ -63,6 +63,18 @@ class ReportTests(unittest.TestCase):
             self.run_check()
         output.assert_called_once_with("PASS: Preview report uses Caldova_Recall_Model and local Caldova_Gold.")
 
+    def test_rule_values_read_target_warehouse_without_claiming_a_report_check(self):
+        self.responses = {"warehouses": self.warehouses}
+        for stage in ("Test", "Production"):
+            with self.subTest(stage=stage), patch("builtins.print") as output:
+                self.run_check(stage, "--rule-values")
+                output.assert_called_once_with(f"Server: {self.sql['server']}\nDatabase: {self.gold}")
+
+    def test_rule_lookup_cannot_skip_a_requested_verification(self):
+        for args in [("Dev",), ("Test", "--pipeline"), ("Production", "--connection", "Gold")]:
+            with self.subTest(args=args), patch("sys.stderr"), self.assertRaisesRegex(SystemExit, "2"):
+                self.run_check(*args, "--rule-values")
+
     def test_wrong_binding_or_tenant_stops_before_refresh(self):
         for item, key, wrong, message in [
             (self.report, "datasetId", str(uuid4()), "doesn't use"),

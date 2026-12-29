@@ -359,7 +359,11 @@ Complete Dev to Test before repeating from Test to practice Production.
 3. Direct Lake on SQL [doesn't automatically switch sources][binding].
    In the target stage's [deployment rules][rules], add a data source rule
    for the semantic model. Map its SQL server and database to the target
-   Warehouse hostname and item ID. Redeploy the model to apply the rule.
+   Warehouse hostname and item ID. To get both values from the clone root,
+   run `python scripts/verify-report.py Test --rule-values` for Test or
+   `python scripts/verify-report.py Production --rule-values` for Production.
+   Append `--from-terraform infra/terraform` for an in-clone setup.
+   Redeploy the model to apply the rule.
    From the clone root, run the command for your current target:
 
    **Test:**

@@ -11,6 +11,8 @@ database match the local Warehouse. After applying the cloud connection, run
 `python scripts/verify-report.py Test --connection "Caldova Gold Test"` to
 also check the saved mapping and workspace identity settings. Add --pipeline
 to read the deployed orchestration pipeline and check each notebook by ID.
+Use `python scripts/verify-report.py Test --rule-values` instead to print the
+target Warehouse server and database for a deployment rule, not a report check.
 The checks don't run the pipeline, test SQL permissions, or change connections.
 """
 
@@ -158,7 +160,7 @@ def check_pipeline(stage, workspace, items, definition):
                              "Don't run the pipeline.")
 
 
-def verify(stage, directory, connection_name=None, pipeline=False):
+def verify(stage, directory, connection_name=None, pipeline=False, rule_values=False):
     az = shutil.which("az")
     if not az:
         raise ValueError("Install Azure CLI and check that az is on PATH.")
@@ -179,6 +181,17 @@ def verify(stage, directory, connection_name=None, pipeline=False):
         return page["value"]
 
     gold = find(get(fabric + "/warehouses", FABRIC), "displayName", "Caldova_Gold", stage)
+    endpoint = gold["properties"]["connectionString"]
+    if not isinstance(endpoint, str) or not endpoint.strip():
+        raise ValueError(f"The {stage} Warehouse SQL endpoint isn't ready.")
+    host = endpoint.strip().lower().removeprefix("tcp:").split(",")[0].split(":")[0]
+    if not host:
+        raise ValueError(f"The {stage} Warehouse SQL endpoint isn't ready.")
+    database = guid(gold["id"], "Warehouse ID")
+    if rule_values:
+        print(f"Server: {host}\nDatabase: {database}")
+        return
+
     model = find(get(fabric + "/semanticModels", FABRIC), "displayName", "Caldova_Recall_Model", stage)
     report = find(get(powerbi + "/reports", POWER_BI), "name", "Caldova_Drug_Recall_Overview", stage)
     model_id = guid(model["id"], "semantic model ID")
@@ -189,13 +202,8 @@ def verify(stage, directory, connection_name=None, pipeline=False):
     if len(sources) != 1 or sources[0]["datasourceType"] != "Sql":
         raise ValueError("Expected one SQL source for Caldova_Recall_Model.")
     source = sources[0]["connectionDetails"]
-    endpoint = gold["properties"]["connectionString"]
-    if not isinstance(endpoint, str) or not endpoint.strip():
-        raise ValueError(f"The {stage} Warehouse SQL endpoint isn't ready.")
-    host = endpoint.strip().lower().removeprefix("tcp:").split(",")[0].split(":")[0]
-    if not host or host != str(source["server"]).lower():
+    if host != str(source["server"]).lower():
         raise ValueError(f"The SQL server doesn't match Caldova_Gold in {stage}.")
-    database = guid(gold["id"], "Warehouse ID")
     if guid(source["database"], "SQL database ID") != database:
         raise ValueError(f"The database isn't the Caldova_Gold item ID in {stage}.")
     if connection_name is not None:
@@ -220,16 +228,23 @@ def main():
                         help="Check the Test or Production workspace identity connection after Apply.")
     parser.add_argument("--pipeline", action="store_true",
                         help="Check the deployed pipeline's notebook targets without running it.")
+    parser.add_argument("--rule-values", action="store_true",
+                        help="Print the target Server and Database instead of verifying the report.")
     args = parser.parse_args()
+    if args.rule_values and (args.stage not in ("Test", "Production")
+                             or args.pipeline or args.connection is not None):
+        parser.error("Use --rule-values with Test or Production and no verification options.")
     if args.connection is not None and (
             args.stage not in ("Test", "Production") or not args.connection.strip()):
         parser.error("--connection requires Test or Production and a nonempty connection name.")
     try:
-        verify(args.stage, args.from_terraform, args.connection, args.pipeline)
+        verify(args.stage, args.from_terraform, args.connection, args.pipeline, args.rule_values)
     except (KeyError, TypeError):
         sys.exit(f"STOP: Incomplete {args.stage} item details. Check the sync and item settings.")
     except ValueError as exc:
         sys.exit(f"STOP: {exc}")
+    if args.rule_values:
+        return
     print(f"PASS: {args.stage} report uses Caldova_Recall_Model and local Caldova_Gold.")
     if args.pipeline:
         for name, notebook in NOTEBOOKS.items():

@@ -1,6 +1,6 @@
 ---
 title: Prepare the Caldova Azure Pipelines connection and environment
-date: 2026-12-28
+date: 2026-12-29
 status: preview
 tags: [fabric, terraform, azure-devops]
 ---
@@ -27,8 +27,17 @@ variables, or start a release. The provider tests use mocks, not a live project.
 
    - `organization` and `project`: the Azure DevOps organization and project names.
    - `pipeline_id`: run `terraform -chdir=../azure-devops-ci output -raw pipeline_id`
-     from this directory. For a manual pipeline, use the numeric `definitionId`
-     in its URL. Don't use a run ID or the Fabric deployment pipeline ID.
+     from this directory. For a manual pipeline, run
+     `az pipelines show --name "<pipeline-name>" --detect true -o table`
+     from the clone root and use **ID**. Don't use a run ID or the Fabric
+     deployment pipeline ID.
+
+4. From the clone root, run `python scripts/release-settings.py` to print
+   the remaining five settings. Append `--from-terraform infra/terraform`
+   if you applied the Fabric setup there. Review the values and replace the
+   corresponding lines in `terraform.tfvars`. For a team-provided app, enter
+   the values manually instead:
+
    - `dev_operator`: the existing Azure DevOps principal name of the person
      who updates Dev from Git. This person authorizes Test, not Production.
    - `runner_tenant_id` and `runner_client_id`: the Fabric setup outputs.
@@ -50,7 +59,8 @@ terraform plan -out=ado.tfplan
 terraform show ado.tfplan
 ```
 
-For a new setup, expect only additions. Check the project, app, operator,
+For a new setup, expect `Plan: 8 to add, 0 to change, 0 to destroy.`
+Check the project, app, operator,
 subscription, and numeric pipeline ID. Review both resources named
 `caldova-practice`:
 

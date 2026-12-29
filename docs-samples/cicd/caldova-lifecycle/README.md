@@ -1,6 +1,6 @@
 ---
 title: "Microsoft Fabric CI/CD: From feature branch to production"
-date: 2026-12-28
+date: 2026-12-29
 status: preview
 tags: [fabric, cicd, deployment-pipelines]
 ---
@@ -142,10 +142,19 @@ These commands use Python 3.11 without extra Python packages.
 * **Prepare Azure Repos inputs.** `python scripts/prepare-terraform.py`
   checks the pushed branch and Azure CLI tenant, prompts for capacity and
   workspace names, and creates `../caldova-infra`. It doesn't apply Terraform.
+* **Get Azure Pipelines release settings.** `python scripts/release-settings.py`
+  reads the selected Azure CLI account and the Fabric Terraform outputs.
+  Review the operator, tenant, release app and subscription before replacing
+  the last five settings in `infra/terraform/azure-devops/terraform.tfvars`.
+  Keep the output private. The script doesn't edit files or create resources.
 * **Connect the local model.** `python scripts/configure-presentation.py --from-terraform`
   reads the Dev workspace ID from Terraform and looks up `Caldova_Gold`
   in Fabric. It copies the model, report, and full plan into `workspace/`
   and sets the model's SQL address. You still need to commit, push and sync.
+* **Get deployment rule values.** `python scripts/verify-report.py Test --rule-values`
+  looks up `Caldova_Gold` in Test and prints **Server** and **Database**.
+  Replace `Test` with `Production` for the Production rule. This command
+  doesn't verify the report or create a rule.
 * **Verify the live report.** `python scripts/verify-report.py Dev` uses
   `terraform output` to identify Dev and `az rest` to read Fabric and Power BI
   metadata. It checks the report's model ID and the model's SQL server and
@@ -163,9 +172,9 @@ These commands use Python 3.11 without extra Python packages.
   permissions on the pipeline.
   The check doesn't start a run. Use `Production` for the next stage.
 
-Both the configuration and verification scripts use `../caldova-infra`
-by default when reading Terraform outputs. If you applied Terraform inside
-the clone, use `--from-terraform infra/terraform` with either script.
+The scripts that read Fabric Terraform outputs use `../caldova-infra`
+by default. If you applied Terraform inside the clone, use
+`--from-terraform infra/terraform` with those commands.
 
 ### Offline checks and hosted releases
 
