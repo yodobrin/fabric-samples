@@ -38,8 +38,9 @@ variables, or start a release. The provider tests use mocks, not a live project.
    corresponding lines in `terraform.tfvars`. For a team-provided app, enter
    the values manually instead:
 
-   - `dev_operator`: the existing Azure DevOps principal name of the person
-     who updates Dev from Git. This person authorizes Test, not Production.
+   - `dev_operator`: the script uses your Azure CLI sign-in. If someone else
+     updates Dev from Git and approves Test, use their Azure DevOps sign-in
+     instead. This person doesn't approve Production.
    - `runner_tenant_id` and `runner_client_id`: the Fabric setup outputs.
      For an external app, ask its owner for the client ID.
    - `subscription_id` and `subscription_name`: the approved Azure
@@ -76,8 +77,9 @@ After approval, run `terraform apply ado.tfplan`. It applies the saved plan
 without another prompt. Verify the checks and restricted pipeline permissions
 on both resources in Azure DevOps. If anything is missing or open to all
 pipelines, stop. Return to [Azure Pipelines setup](../../../SETUP.md#azure-pipelines)
-and complete **For either setup**, including connection verification and
-`CALDOVA_APPROVERS`. Keep releases disabled.
+and complete **For either Azure Pipelines setup**, including Azure read
+access and `CALDOVA_APPROVERS`. Keep releases disabled. The manual baseline
+run tests the service connection.
 
 ## Clean up
 

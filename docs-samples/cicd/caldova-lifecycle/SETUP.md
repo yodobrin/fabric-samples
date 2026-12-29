@@ -526,11 +526,12 @@ where you created the pipeline:
 - **Manual:** Save the variables from the table and `CALDOVA_APPROVERS`
   under **Edit** > **Variables**. Leave queue-time overrides off.
 
-The Azure CLI task selects the subscription before
-it calls Fabric. Have an Azure role administrator grant the service principal
-read access at the narrowest approved scope, such as **Reader** on the
-practice Fabric capacity resource. Terraform doesn't grant Azure roles. Verify the
-connection. If verification fails, check the scope with the administrator
+The Azure CLI task selects the subscription before it calls Fabric.
+The sample doesn't grant Azure roles. Ask an Azure role administrator to
+check the release app's read access. If needed, assign **Reader** at the
+narrowest approved scope, such as the practice capacity in Azure or a
+dedicated practice resource group for a Fabric trial. The manual baseline
+run tests sign-in. If it fails, check the scope with the administrator
 rather than granting subscription-wide write access.
 
 Use the project manager's existing
