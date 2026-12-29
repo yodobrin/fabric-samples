@@ -1,6 +1,6 @@
 ---
 title: Prepare the Caldova practice workspaces
-date: 2026-12-28
+date: 2026-12-29
 status: preview
 tags: [fabric, terraform, cicd, entra]
 ---
@@ -25,6 +25,14 @@ By default, Terraform also registers **Caldova Practice Release** in
 Microsoft Entra ID and creates its service principal. This is the identity
 the hosted release job uses, not your personal sign-in. Use a separate
 installation for each practice repository.
+
+Terraform provisions a separate [workspace identity][wi] on Test and
+Production in the same apply. It grants each identity **Viewer** only
+in its own workspace. This [allows SQL reads][sql-roles] across that
+workspace, not just the summary table. Use dedicated practice workspaces.
+In a shared workspace, prefer [Warehouse and table permissions][sql-grants].
+The model uses this identity only after you configure its cloud connection
+in [the target setup](../../SETUP.md#3-seed-test-and-production-once).
 
 The example asks Terraform to connect only Dev to Git and start the
 initial import. Test and Production stay empty. Terraform doesn't
@@ -176,9 +184,14 @@ terraform show practice.tfplan
 ```
 
 Check the tenant, active capacity, operator and names. The new Azure Repos
-setup adds 12 resources, with no changes or deletions. Expect four new
-workspaces, one pipeline, the release app and service principal, four
-role assignments and one Dev Git connection. For Terraform-managed Git, expect one
+setup adds 14 resources, with no changes or deletions. Expect four new
+workspaces, one pipeline, the release app and service principal, six
+role assignments and one Dev Git connection. Check `SystemAssigned`
+on Test and Production only. The identities are part of the workspaces.
+The two `model_reader` assignments grant each identity Viewer in its
+own stage, separate from the release grants below.
+
+For Terraform-managed Git, expect one
 `fabric_workspace_git.dev[0]` for Dev. Verify the private repository,
 branch, folder, `PreferRemote` and `allow_override_items = true`.
 Approve the Git resource only if the same plan creates Dev. If Dev
@@ -209,6 +222,38 @@ and check `terraform output`:
 - `workspace_ids` includes Preview for the named setup. `stage_ids`
   includes only Dev, Test and Production.
   `deployment_pipeline_id` identifies the pipeline.
+
+In Test and Production, check **Workspace settings** > **Workspace
+identity** for **Active** and **Viewer**. Don't remove a configured
+identity from Terraform. That deprovisions it and breaks its connections.
+
+### Upgrade an existing practice installation
+
+If you used the previous sample without workspace identities, keep your
+original Terraform directory, state, inputs and lock file. Don't run
+`prepare-terraform.py` again. Back up `main.tf` outside the configuration
+directory. Compare it with this version and bring in only `model_stages`,
+the workspace `identity` argument and the `model_reader` role assignment.
+From the original directory, run:
+
+```sh
+terraform plan -out=identities.tfplan
+terraform show identities.tfplan
+```
+
+Expect only Test and Production to update **in place** and one new
+Viewer assignment per target. Stop on any replacement, deletion, Git
+change or other difference. If the plan matches and you approve it, run:
+
+```sh
+terraform apply identities.tfplan
+```
+
+Check both workspace identities before setting up the model connections.
+If a connection name is already in use, keep the old connection and give
+the new one a distinct name, such as `Caldova Gold Test WI`. Select
+the new name in **Maps to**. Verify refresh and the report before the
+owner retires an old connection. Check that no other items depend on it.
 
 ### If Git setup fails
 
@@ -288,6 +333,9 @@ created by this configuration.
 It leaves an externally managed identity, the capacity and repository intact.
 
 [build]: ../../SETUP.md#2-build-dev-as-the-original-team-would
+[wi]: https://learn.microsoft.com/fabric/security/workspace-identity
+[sql-roles]: https://learn.microsoft.com/fabric/data-warehouse/workspace-roles
+[sql-grants]: https://learn.microsoft.com/fabric/data-warehouse/sql-granular-permissions
 [workspace-git]: https://registry.terraform.io/providers/microsoft/fabric/1.16.0/docs/resources/workspace_git
 [provider-source]: https://github.com/microsoft/terraform-provider-fabric/blob/v1.16.0/internal/services/workspacegit/resource_workspace_git.go
 [connect]: https://learn.microsoft.com/rest/api/fabric/core/git/connect

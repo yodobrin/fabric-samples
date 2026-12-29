@@ -136,6 +136,7 @@ variable "name_prefix" {
 
 locals {
   stages        = ["Dev", "Test", "Production"]
+  model_stages  = toset(["Test", "Production"])
   create_runner = var.runner_object_id == null
   runner = {
     id   = local.create_runner ? azuread_service_principal.runner[0].object_id : var.runner_object_id
@@ -188,6 +189,18 @@ resource "fabric_workspace" "practice" {
   for_each     = toset(local.stages)
   display_name = var.workspace_names == null ? "${var.name_prefix} ${each.key}" : var.workspace_names[each.key]
   capacity_id  = data.fabric_capacity.practice.id
+  identity     = contains(local.model_stages, each.key) ? { type = "SystemAssigned" } : null
+}
+
+# Viewer grants SQL read access to the Warehouses in this practice workspace.
+resource "fabric_workspace_role_assignment" "model_reader" {
+  for_each     = local.model_stages
+  workspace_id = fabric_workspace.practice[each.key].id
+  principal = {
+    id   = fabric_workspace.practice[each.key].identity.service_principal_id
+    type = "ServicePrincipal"
+  }
+  role = "Viewer"
 }
 
 # Preview is a developer workspace, never a release stage or a runner grant.

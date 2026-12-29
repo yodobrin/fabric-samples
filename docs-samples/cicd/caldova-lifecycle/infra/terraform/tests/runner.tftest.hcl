@@ -51,11 +51,17 @@ run "named_reader_environment" {
   }
   override_resource {
     target = fabric_workspace.practice["Test"]
-    values = { id = "00000000-0000-0000-0000-000000000008" }
+    values = {
+      id       = "00000000-0000-0000-0000-000000000008"
+      identity = { service_principal_id = "00000000-0000-0000-0000-000000000013" }
+    }
   }
   override_resource {
     target = fabric_workspace.practice["Production"]
-    values = { id = "00000000-0000-0000-0000-000000000009" }
+    values = {
+      id       = "00000000-0000-0000-0000-000000000009"
+      identity = { service_principal_id = "00000000-0000-0000-0000-000000000014" }
+    }
   }
   override_resource {
     target = fabric_workspace.preview[0]
@@ -87,6 +93,22 @@ run "named_reader_environment" {
       fabric_workspace_git.dev[0].git_provider_details.directory_name == "/workspace"
     )
     error_message = "Import lab/start into Dev only. Keep Preview out of the pipeline and runner grants."
+  }
+  assert {
+    condition = (
+      fabric_workspace.practice["Dev"].identity == null &&
+      fabric_workspace.preview[0].identity == null &&
+      toset(keys(fabric_workspace_role_assignment.model_reader)) == toset(["Production", "Test"]) &&
+      fabric_workspace.practice["Test"].identity.service_principal_id != fabric_workspace.practice["Production"].identity.service_principal_id &&
+      alltrue([for stage, grant in fabric_workspace_role_assignment.model_reader :
+        fabric_workspace.practice[stage].identity.type == "SystemAssigned" &&
+        grant.workspace_id == output.workspace_ids[stage] &&
+        grant.principal.id == fabric_workspace.practice[stage].identity.service_principal_id &&
+        grant.principal.id != output.runner_object_id &&
+        grant.principal.type == "ServicePrincipal" && grant.role == "Viewer"
+      ])
+    )
+    error_message = "Give each target's own identity Viewer only in that workspace, independently of the release app."
   }
 }
 
@@ -242,7 +264,7 @@ run "externally_managed_identity" {
       ]) &&
       fabric_deployment_pipeline_role_assignment.runner.principal.id == var.runner_object_id
     )
-    error_message = "Use the supplied principal for every grant without creating another identity."
+    error_message = "Use the supplied principal for release grants without registering another release app."
   }
 }
 

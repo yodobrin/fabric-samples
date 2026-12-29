@@ -1,6 +1,6 @@
 ---
 title: Set up the Caldova sample
-date: 2026-12-28
+date: 2026-12-29
 status: preview
 tags: [fabric, git, terraform, deployment-pipelines]
 ---
@@ -159,6 +159,8 @@ validation. For Azure Repos, run `python scripts/prepare-terraform.py`
 from the clone root and use `../caldova-infra` for Terraform. For GitHub,
 use the variables example in `infra/terraform`. Review four workspaces on your
 existing capacity, a deployment pipeline and a dedicated release identity.
+Check that Test and Production each get their own workspace identity
+with Viewer access in that workspace only.
 Keep Preview outside the pipeline and empty until branch-out. Name it
 `<prefix> Preview`, for example, `Caldova Practice Preview`. The source
 notebook checks the suffix. The person branching out needs permission
@@ -357,13 +359,40 @@ Complete Dev to Test before repeating from Test to practice Production.
    In the target stage's [deployment rules][rules], add a data source rule
    for the semantic model. Map its SQL server and database to the target
    Warehouse hostname and item ID. Redeploy the model to apply the rule.
-   Configure its fixed-identity connection. Repeat the report check above,
-   replacing `Dev` with `Test` or `Production`. Don't process data until
-   you see `PASS` for the target workspace.
-4. Repeat the [schema check](#check-the-warehouse-before-loading-data) in
+   From the clone root, run the command for your current target:
+
+   **Test:**
+
+   ```sh
+   python scripts/verify-report.py Test
+   ```
+
+   **Production:**
+
+   ```sh
+   python scripts/verify-report.py Production
+   ```
+
+   For an in-clone setup, append `--from-terraform infra/terraform`.
+   Wait for `PASS` for the target. This checks routing, not credentials.
+4. In **Workspace settings** > **Workspace identity**, check for **Active**
+   and **Viewer**. For an older sample, [upgrade the original setup](infra/terraform/README.md#upgrade-an-existing-practice-installation).
+   As the model owner with Contributor or higher, open `Caldova_Recall_Model`
+   in that workspace. From **File**, open the model settings. Select
+   **Data access** > **Gateway and cloud connections**. Under **Cloud
+   connections**, find `SqlServer` and select **Maps to** > **Create a connection**.
+   Name it `Caldova Gold Test` in Test or `Caldova Gold Production` in
+   Production. Keep **Cloud**, **SQL Server**, the prefilled server and
+   database ID, **Encrypted** and **Organizational**. Choose
+   [Workspace identity](https://learn.microsoft.com/power-bi/connect-data/service-connect-cloud-data-sources#create-a-shareable-cloud-connection-using-workspace-identity).
+   Leave SSO off. Select **Create**, select the new connection in **Maps to**,
+   then select **Apply**. Reopen the settings and confirm the mapping.
+   Don't use personal credentials or the release app for these connections.
+5. Repeat the [schema check](#check-the-warehouse-before-loading-data) in
    the target Warehouse. Run `NB_Bootstrap_Warehouse` only for a missing
    table. Then run `PL_Orchestrate_Recall_Medallion` and
-   `NB_Validate_Environment` in `gate` mode.
+   confirm the model refresh succeeds. Run `NB_Validate_Environment`
+   with `EXPECTED_STATE = "baseline"`.
    Check five Bronze rows, three accepted, one rejected, two Gold groups,
    three total recalls, two ongoing and zero aged. Repeat the load: no counts should
    change. Save the validator output and an unfiltered report screenshot.
