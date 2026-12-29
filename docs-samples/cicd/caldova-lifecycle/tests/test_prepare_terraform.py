@@ -27,7 +27,8 @@ class PrepareTests(unittest.TestCase):
         outputs = ["", branch, "", origin, "abc", f"{remote_head}\trefs/heads/{branch}",
                    "00000000-0000-0000-0000-000000000000"]
         answers = ["Practice", "Blue", "", preview, "Quality", ""]
-        with chdir(self.clone), patch("shutil.which", return_value="az.cmd"), \
+        with chdir(self.clone), patch("sys.argv", [str(SCRIPT)]), \
+                patch("shutil.which", return_value="az.cmd"), \
                 patch("subprocess.check_output", side_effect=outputs), \
                 patch("builtins.input", side_effect=answers):
             runpy.run_path(str(SCRIPT), run_name="__main__")

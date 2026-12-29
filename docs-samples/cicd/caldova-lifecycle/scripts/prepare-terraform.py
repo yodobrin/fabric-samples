@@ -4,8 +4,11 @@ Run `python scripts/prepare-terraform.py` from the pushed clone on lab/start
 or dev. `git ls-remote` checks that origin has your commit. `az account show`
 identifies the tenant. Confirm both before entering your capacity and names.
 The command creates ../caldova-infra beside the clone. Keep it private.
+In part 3, --git-reader prepares a separate set of inputs from origin and
+the existing Fabric outputs. It doesn't create another Fabric environment.
 """
 
+import argparse
 import json
 import re
 import shutil
@@ -35,6 +38,30 @@ def repository(url, branch):
 
 def read(*args):
     return subprocess.check_output(args, text=True).strip()
+
+
+def prepare_reader(directory):
+    if not Path("sample-manifest.json").is_file() or read("git", "rev-parse", "--show-prefix"):
+        raise SystemExit("Run from the root of the private Caldova clone.")
+    if read("git", "branch", "--show-current") != "dev":
+        raise SystemExit("Prepare the reader from dev, not the exercise branch.")
+    git = repository(read("git", "remote", "get-url", "origin"), "dev")
+    reader = SOURCE / "git-reader"
+    if any(reader.glob("*.tfstate*")) or any(reader.glob("*.tfvars*")):
+        raise SystemExit("Existing Git reader setup. Use the original inputs and state.")
+    values = {key: git[key] for key in ("organization", "project", "repository")}
+    for key, name in (("tenant_id", "runner_tenant_id"), ("runner_object_id", "runner_object_id")):
+        try:
+            value = UUID(read("terraform", f"-chdir={directory}", "output", "-raw", name))
+        except (ValueError, subprocess.CalledProcessError) as exc:
+            raise SystemExit(f"Can't read {name} from {directory}. Use --from-terraform "
+                             "with the original Fabric setup directory and state.") from exc
+        if not value.int:
+            raise SystemExit(f"Missing {name} from the Fabric setup.")
+        values[key] = str(value)
+    with (reader / "terraform.tfvars.json").open("x", encoding="utf-8") as target:
+        json.dump(values, target, indent=2)
+    print("Review infra/terraform/git-reader/terraform.tfvars.json. No resources created.")
 
 
 def main():
@@ -89,7 +116,16 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("--git-reader", action="store_true")
+        parser.add_argument("--from-terraform")
+        args = parser.parse_args()
+        if args.git_reader:
+            prepare_reader(args.from_terraform or "../caldova-infra")
+        elif args.from_terraform:
+            parser.error("--from-terraform requires --git-reader")
+        else:
+            main()
     except FileNotFoundError as exc:
         raise SystemExit(f"Required tool or file not found: {exc.filename}") from exc
     except subprocess.CalledProcessError as exc:

@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 import subprocess
 import time
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 from uuid import UUID
 
 FABRIC = "https://api.fabric.microsoft.com/v1/"
@@ -110,7 +110,7 @@ class Client:
             raise TimeoutError("Check run history before retrying. Operation may still be running.")
         time.sleep(delay)
 
-    def request(self, path, body=None, *, power_bi=False, git_operation=None):
+    def request(self, path, body=None, *, power_bi=False, git_operation=None, method=None):
         base = POWER_BI if power_bi else FABRIC
         scope = ("https://analysis.windows.net/powerbi/api" if power_bi
                  else "https://api.fabric.microsoft.com") + "/.default"
@@ -120,7 +120,7 @@ class Client:
                 headers["x-ms-fabric-skill"] = ("git-integration-operations-cli" if git_operation
                                                 else "deployment-pipelines-authoring-cli")
             response = self.session.request(
-                "GET" if body is None else "POST", base + path, json=body,
+                method or ("GET" if body is None else "POST"), base + path, json=body,
                 headers=headers, timeout=60, allow_redirects=False,
             )
             if response.status_code != 429:
@@ -186,6 +186,59 @@ class Client:
             error = data.get("failureReason") or {}
             require(status in ("NotStarted", "InProgress"),
                     f"Job {job_id}: {status} ({error.get('errorCode', 'see job history')})")
+
+
+def repo_path(url, *, pipeline=False):
+    parsed = urlsplit(url)
+    legacy = re.fullmatch(r"([a-z0-9-]+)\.visualstudio\.com", parsed.hostname or "") if pipeline else None
+    require(parsed.scheme == "https" and (parsed.hostname == "dev.azure.com" or legacy)
+            and not parsed.password and not parsed.query and not parsed.fragment
+            and parsed.port in (None, 443), "Expected an Azure Repos HTTPS URL.")
+    parts = tuple(unquote(part).casefold() for part in parsed.path.strip("/").split("/"))
+    if legacy:
+        if len(parts) == 4 and parts[0] == "defaultcollection":
+            parts = parts[1:]
+        parts = (legacy[1], *parts)
+    require(len(parts) == 4 and parts[2] == "_git" and all(parts), "Check the Azure Repos path.")
+    return parts
+
+
+def configure_git(client, workspace, head):
+    env = os.environ
+    require(env.get("TF_BUILD", "").lower() == "true" and not env.get("GITHUB_ACTIONS")
+            and env.get("BUILD_REASON") == "Manual" and env.get("BUILD_SOURCEBRANCH") == "refs/heads/dev"
+            and env.get("CALDOVA_ENABLED", "").lower() == "false" and env.get("BUILD_SOURCEVERSION") == head,
+            "Use a manual Azure Pipelines run on dev with releases disabled.")
+    connection_id = str(UUID(env["CALDOVA_GIT_CONNECTION_ID"]))
+    repo_id = str(UUID(env["BUILD_REPOSITORY_ID"]))
+    repo = repo_path(env["BUILD_REPOSITORY_URI"], pipeline=True)
+    dev = client.call(f"workspaces/{workspace}/git/connection")
+    details = dev["gitProviderDetails"]
+    require(dev["gitConnectionState"] == "ConnectedAndInitialized"
+            and details["gitProviderType"] == "AzureDevOps" and details["branchName"] == "dev"
+            and details["directoryName"].strip("/") == "workspace"
+            and (details["organizationName"].casefold(), details["projectName"].casefold(),
+                 "_git", details["repositoryName"].casefold()) == repo,
+            "Dev must already track this repository on dev at /workspace.")
+    connection = client.call(f"connections/{connection_id}")
+    require(connection["id"].lower() == connection_id
+            and connection["displayName"] == f"Caldova Git Reader {repo_id}"
+            and connection["connectivityType"] == "ShareableCloud"
+            and connection["credentialDetails"]["credentialType"] == "ServicePrincipal"
+            and connection["connectionDetails"]["type"] == "AzureDevOpsSourceControl"
+            and repo_path(connection["connectionDetails"]["path"]) == repo,
+            "Use the Terraform Git reader connection for this repository.")
+    path = f"workspaces/{workspace}/git/myGitCredentials"
+    expected = {"source": "ConfiguredConnection", "connectionId": connection_id}
+    current = client.call(path)
+    if current.get("source") == "None":
+        client.request(path, expected, method="PATCH", git_operation="myGitCredentials")
+        current = client.call(path)
+    require(current.get("source") == expected["source"]
+            and current.get("connectionId", "").lower() == connection_id,
+            "The release app doesn't have the expected Git connection. Stop and review it.")
+    verify_dev(client, workspace, head)
+    print("Git reader verified for the release app. No deployment requested.")
 
 
 def verify_dev(client, workspace, commit):
@@ -331,11 +384,14 @@ def promote(client, pipeline, workspaces, manifest, production, receipt):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=["baseline", "test", "production"])
+    parser.add_argument("target", choices=["configure-git", "baseline", "test", "production"])
     args = parser.parse_args()
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     pipeline = "deploymentPipelines/" + str(UUID(os.environ["CALDOVA_PIPELINE_ID"]))
     workspaces = [str(UUID(os.environ[f"CALDOVA_{name}_ID"])) for name in ("DEV", "TEST", "PROD")]
+    if args.target == "configure-git":
+        configure_git(Client(), workspaces[0], head)
+        return
     if args.target == "baseline":
         baseline_check(Client(), pipeline, workspaces, head)
         return

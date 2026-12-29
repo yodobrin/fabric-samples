@@ -47,10 +47,10 @@ fi
 if [[ ${1:-} == --live ]]; then
     if version=$(CHECKPOINT_DISABLE=1 terraform version 2>/dev/null) &&
         [[ $version =~ ^Terraform[[:space:]]v1\.([0-9]+)\.[0-9]+([[:space:]]|$) ]] &&
-        (( BASH_REMATCH[1] >= 8 )); then
+        (( BASH_REMATCH[1] >= 11 )); then
         echo "PASS ${version%%$'\n'*}"
     else
-        fail "Install Terraform >= 1.8 and < 2.0 and put it on PATH."
+        fail "Install Terraform >= 1.11 and < 2.0 and put it on PATH."
     fi
     if version=$(AZURE_CORE_COLLECT_TELEMETRY=no az version --query '"azure-cli"' -o tsv 2>/dev/null) &&
         [[ $version =~ ^[0-9]+\.[0-9]+ ]]; then

@@ -40,7 +40,7 @@ if ($Live) {
         $env:CHECKPOINT_DISABLE = '1'
         $env:AZURE_CORE_COLLECT_TELEMETRY = 'no'
         Test-Tool terraform @('version') '^Terraform v(\d+\.\d+\.\d+)(?:\s|$)' `
-            'Install Terraform >= 1.8 and < 2.0 and put it on PATH.' '1.8' '2.0'
+            'Install Terraform >= 1.11 and < 2.0 and put it on PATH.' '1.11' '2.0'
         Test-Tool az @('version', '-o', 'json') '"azure-cli"\s*:\s*"(\d+\.\d+\.\d+)"' `
             'Install Azure CLI and check that az version works.'
     } finally {

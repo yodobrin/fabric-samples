@@ -1,6 +1,6 @@
 ---
 title: Release the Caldova report change
-date: 2026-12-28
+date: 2026-12-29
 status: preview
 tags: [fabric, git, deployment-pipelines]
 ---
@@ -152,7 +152,8 @@ reject, restore the reviewed content, retest and request fresh approval.
   verify hosted YAML execution, workload identities or report rendering.
 - Disable releases after the exercise. For a Terraform-managed pipeline,
   set `enabled = false` and apply the CI configuration again. After all
-  runs finish, [remove the release resources](infra/terraform/azure-devops/README.md#clean-up)
+  runs finish, [remove the Azure Repos Git reader](SETUP.md#recovery-and-rotation)
+  and [remove the release resources](infra/terraform/azure-devops/README.md#clean-up)
   if you created them. Export logs, artifacts and approval evidence
   before deleting a pipeline. Run links might stop working.
   To retire the disposable repository, review

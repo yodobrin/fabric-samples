@@ -86,6 +86,77 @@ class IdentityTests(unittest.TestCase):
                     self.assertEqual(request.call_args.args[1], r.FABRIC + f"operations/{operation}/result")
 
 
+class GitSetupTests(unittest.TestCase):
+    def setUp(self):
+        self.connection = str(uuid4())
+        repo = str(uuid4())
+        self.env = {
+            "TF_BUILD": "True", "BUILD_REASON": "Manual", "BUILD_SOURCEBRANCH": "refs/heads/dev",
+            "BUILD_SOURCEVERSION": "reviewed", "CALDOVA_ENABLED": "false",
+            "CALDOVA_GIT_CONNECTION_ID": self.connection, "BUILD_REPOSITORY_ID": repo,
+            "BUILD_REPOSITORY_URI": "https://dev.azure.com/org/My%20project/_git/sample",
+        }
+        self.dev = {"gitConnectionState": "ConnectedAndInitialized", "gitProviderDetails": {
+            "organizationName": "org", "projectName": "My project", "repositoryName": "sample",
+            "gitProviderType": "AzureDevOps", "branchName": "dev", "directoryName": "/workspace",
+        }}
+        self.cloud = {
+            "id": self.connection, "displayName": f"Caldova Git Reader {repo}",
+            "connectivityType": "ShareableCloud", "credentialDetails": {"credentialType": "ServicePrincipal"},
+            "connectionDetails": {"type": "AzureDevOpsSourceControl",
+                                  "path": self.env["BUILD_REPOSITORY_URI"] + "/"},
+        }
+        self.bound = {"source": "ConfiguredConnection", "connectionId": self.connection}
+        self.status = {"remoteCommitHash": "reviewed", "workspaceHead": "reviewed", "changes": []}
+        self.api = Mock()
+
+    def configure(self, *responses):
+        self.api.call.side_effect = [self.dev, self.cloud, *responses]
+        with patch.dict("os.environ", self.env, clear=True):
+            r.configure_git(self.api, "Dev", "reviewed")
+
+    def test_initial_selection_then_read_only_rerun(self):
+        self.configure({"source": "None"}, self.bound, self.status)
+        self.api.request.assert_called_once_with("workspaces/Dev/git/myGitCredentials", self.bound,
+                                                 method="PATCH", git_operation="myGitCredentials")
+        self.api.call.assert_called_with("workspaces/Dev/git/status", result=True)
+        self.api.reset_mock()
+        self.configure(self.bound, self.status)
+        self.api.request.assert_not_called()
+        self.api.job.assert_not_called()
+
+    def test_legacy_build_url_still_requires_the_same_organization_and_repository(self):
+        self.env["BUILD_REPOSITORY_URI"] = "https://org.visualstudio.com/DefaultCollection/My%20project/_git/sample"
+        self.configure(self.bound, self.status)
+        self.env["BUILD_REPOSITORY_URI"] = "https://other.visualstudio.com/My%20project/_git/sample"
+        with self.assertRaisesRegex(ValueError, "Dev must already track"):
+            self.configure({"source": "None"})
+        self.api.request.assert_not_called()
+
+    def test_fail_closed_before_write(self):
+        for name, value in (("BUILD_REASON", "PullRequest"), ("BUILD_SOURCEBRANCH", "refs/heads/other"),
+                            ("CALDOVA_ENABLED", "true"), ("BUILD_SOURCEVERSION", "newer")):
+            with patch.dict(self.env, {name: value}), self.assertRaises(ValueError):
+                self.configure()
+        self.api.call.assert_not_called()
+        for target, key, value in ((self.dev["gitProviderDetails"], "repositoryName", "other"),
+                                   (self.cloud["credentialDetails"], "credentialType", "OAuth2"),
+                                   (self.cloud["connectionDetails"], "path", "https://dev.azure.com/org/p/_git/other")):
+            with patch.dict(target, {key: value}), self.assertRaises(ValueError):
+                self.configure()
+        with self.assertRaises(ValueError):
+            self.configure(dict(self.bound, connectionId=str(uuid4())))
+        self.api.request.assert_not_called()
+
+    def test_readback_and_git_status_are_required(self):
+        with self.assertRaisesRegex(ValueError, "expected Git connection"):
+            self.configure({"source": "None"}, {"source": "None"})
+        with self.assertRaises(PermissionError):
+            self.configure(self.bound, PermissionError("Access denied"))
+        with self.assertRaisesRegex(ValueError, "Remote moved"):
+            self.configure(self.bound, dict(self.status, remoteCommitHash="newer"))
+
+
 class Practice:
     def __init__(self):
         self.stages = [

@@ -133,7 +133,9 @@ not a sequence. Follow the tutorial for when to run each command.
 
 ### Setup and verification
 
-These commands use Python 3.11 without extra Python packages.
+Use Python 3.11. Only `git-reader.py` in this section needs extra
+packages. Install them from `requirements-release.txt` as described
+in the Git reader setup.
 
 * **Check the files.** `python scripts/validate-package.py` checks the
   original inventory and templates. Add `--configured` after you generate
@@ -142,6 +144,13 @@ These commands use Python 3.11 without extra Python packages.
 * **Prepare Azure Repos inputs.** `python scripts/prepare-terraform.py`
   checks the pushed branch and Azure CLI tenant, prompts for capacity and
   workspace names, and creates `../caldova-infra`. It doesn't apply Terraform.
+* **Prepare Git access for Azure Pipelines.** In part 3, use
+  `python scripts/prepare-terraform.py --git-reader` to prepare the separate
+  reader inputs. Follow [Git reader setup](SETUP.md#give-the-release-app-git-access-in-dev)
+  before running `python scripts/git-reader.py create`. The helper provisions
+  a Fabric connection with an expiring credential, not a password for the
+  release app. Use `repair` for a missing grant, `rotate` before expiry
+  and `destroy` during cleanup.
 * **Get Azure Pipelines release settings.** `python scripts/release-settings.py`
   reads the selected Azure CLI account and the Fabric Terraform outputs.
   Review the operator, tenant, release app and subscription before replacing
@@ -198,7 +207,8 @@ locally is optional. The pull request build runs them on a hosted agent.
   demonstrates the failing case and the fix in a temporary Git repository.
   It checks that only the Gold notebook would ship. It doesn't deploy.
 
-**Hosted workflow only:** `python scripts/release.py baseline` verifies the
+**Hosted workflow only:** The Azure Pipelines `configure-git` target selects
+the Git reader connection for the release app. `python scripts/release.py baseline` verifies the
 seeded stages and report values without deploying. The workflow uses `test`
 instead of `baseline` to deploy to Test and record `test-receipt.json`.
 After approval, `production` verifies that receipt and promotes from Test.

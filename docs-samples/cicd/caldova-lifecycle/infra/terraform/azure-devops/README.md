@@ -61,7 +61,7 @@ with the Azure region name. This doesn't change the Fabric capacity region.
 
 ## Review the resources
 
-From this directory, use Terraform 1.8 or later (below 2.0). For local
+From this directory, use Terraform 1.11 or later (below 2.0). For local
 validation without signing in or supplying inputs, run only the first
 three commands **before** creating `terraform.tfvars`.
 

@@ -118,6 +118,8 @@ independent approver, stop before enabling releases.
 If you use Azure Repos, being able to clone the repository doesn't mean
 you can configure the release. Use an account with the following permissions
 for setup. You don't need project-wide admin access to work on the report change.
+Use an Azure DevOps organization connected to the same Microsoft Entra tenant
+as your practice capacity.
 
 | Task | Access to check |
 |---|---|
@@ -128,6 +130,8 @@ for setup. You don't need project-wide admin access to work on the report change
 | Run the manual baseline | **Queue builds** and an available agent |
 | Create an environment or service connection | **Creator** for that resource type |
 | Restrict access and configure checks | **Administrator** on each resource |
+| Add the Git reader | Assign Basic access and create a project group |
+| Restrict the reader | Manage project and repository permissions |
 
 See [repository policies][policies], [pipeline permissions][permissions]
 and [approvals and checks][checks]. The service connection and environment
@@ -138,6 +142,10 @@ the release app's federated credentials and read its service principal.
 In the practice subscription, the account must be able to create and
 delete the resource group and assign and remove **Reader** on that group.
 Azure DevOps project administration doesn't grant these permissions.
+The Git reader setup also requires permission to register an app, add an
+expiring secret to that app, and create and share a Fabric cloud connection.
+Confirm that your organization allows this and has a Basic license available.
+An extra license can incur charges. Don't grant these setup rights to the runner.
 
 With setup complete, a developer needs repository read access, permission
 to create and push a branch, contribute to pull requests and view builds.
@@ -145,7 +153,7 @@ to create and push a branch, contribute to pull requests and view builds.
 ### Prepare your tools
 
 Work from your private checkout on `dev`. Use Git 2.30 or later, Python
-3.11, Terraform 1.8 or later (below 2.0) and Azure CLI. If `python`
+3.11, Terraform 1.11 or later (below 2.0) and Azure CLI. If `python`
 doesn't start Python 3.11, use `python3` or `python3.11` in Bash or `py -3.11` in
 PowerShell 7.2 or later. The hosted jobs install the test dependencies.
 
@@ -435,8 +443,8 @@ Complete Dev to Test before repeating from Test to practice Production.
 
 Use the release app from Terraform, not the operator's account. Configure
 federation for **only the provider you chose** below. Don't create a client
-secret. If you supplied an existing service principal, use its matching
-application (client) ID instead of the `runner_client_id` output.
+secret for the release app. If you supplied an existing service principal,
+use its application (client) ID instead of the `runner_client_id` output.
 
 Terraform assigns Fabric roles, but doesn't change tenant settings. As
 a **Fabric administrator**, check that tenant settings allow the release
@@ -589,11 +597,132 @@ app only reads [Git status][status]. The operator's sign-in, a successful
 build and an Azure Pipelines service connection test don't give the app
 Git access. Keep `CALDOVA_ENABLED=false`.
 
+#### Azure Repos
+
+Use this setup for both manually created and Terraform-managed pipelines.
+The release app signs in through federation. A separate Git reader supplies
+the [Azure DevOps source control connection][ado-git]. It doesn't need a
+Fabric role, an Azure subscription role or permission to push changes.
+Your sign-in provisions the resources. The pipeline doesn't use your sign-in.
+
+1. At the clone root, run the following commands as the setup operator.
+   Use a private Python 3.11 virtual environment for the dependencies.
+   Append `--from-terraform infra/terraform` to the second command only
+   if you applied the Fabric setup there.
+
+   ```console
+   python -m pip install -r requirements-release.txt
+   python scripts/prepare-terraform.py --git-reader
+   ```
+
+2. Open `infra/terraform/git-reader/terraform.tfvars.json`. Check the
+   organization, project and repository against `origin`, and the tenant
+   and `runner_object_id` against the Fabric outputs. Keep the file private.
+   Don't reuse this folder for a different repository.
+
+   ```console
+   terraform -chdir=infra/terraform/git-reader init
+   terraform -chdir=infra/terraform/git-reader apply
+   ```
+
+   Review the plan before typing `yes`. Expect a new app and service
+   principal, a Basic entitlement, a dedicated project group, permission
+   to view project information, and **Read** on this repository only.
+   Stop if it changes other resources. Don't use the project Readers group.
+
+3. Create the Fabric connection and grant the release app **User** on it.
+   Work on a trusted machine without Terraform tracing or shared logs.
+
+   ```console
+   terraform -chdir=infra/terraform/git-reader/connection init
+   python scripts/git-reader.py create
+   ```
+
+   Check the repository URL and release service principal. Expect only
+   the Fabric connection and role assignment. Type `create` to confirm.
+   The helper requests a seven-day secret on the reader app from Microsoft
+   Graph. It uses that same credential to check that the reader can
+   read this repository, then supplies it to Terraform as an ephemeral
+   input for the write-only connection field. Let the helper finish
+   retrying while the new permissions take effect.
+   Record the **Secret ID** and expiry for rotation. Use the separate
+   **Fabric Git connection ID** in Azure Pipelines.
+   If setup stops, see [Recovery and rotation](#recovery-and-rotation).
+
+4. Open the practice pipeline in Azure Pipelines and select **Run pipeline**.
+   Choose `dev`. In **Fabric Git connection ID (leave none for baseline)**,
+   enter the connection ID from the helper. Select **Run**. `ConfigureGit`
+   checks the repository, selects the connection for the federated release
+   app in Dev and reads back its Git credentials. It doesn't reconnect Dev,
+   sync or deploy. An unexpected existing selection stops the job.
+
+   **Expected result:** `Git reader verified for the release app. No deployment requested.`
+   A skipped job isn't a pass. Continue to [Exercise the selected identity](#exercise-the-selected-identity).
+
+#### Recovery and rotation
+
+Keep releases disabled. Don't retry while an earlier operation might still
+be running. In Fabric, open **Settings** > **Manage connections and gateways**
+and find the connection named for this reader. In Microsoft Entra, open
+**App registrations** > the reader app > **Certificates & secrets**.
+Compare the `Caldova Git reader v<number>` label and secret ID to the helper
+output. Check what Terraform saved:
+
+```console
+terraform -chdir=infra/terraform/git-reader/connection state list
+```
+
+* **No Fabric apply started:** Wait for the reader to appear in Azure
+  DevOps. Check its Basic access, group membership and repository **Read**
+  grant. If the helper reports a repository ID mismatch, stop and check
+  whether somebody replaced the repository. Don't retry against a new ID.
+  For a failed rotation before apply, remove only the newly issued,
+  unused key by ID before retrying `rotate`. Keep the working key.
+* **Creation failed before Fabric received the credential:** Only if you
+  confirm there's no connection in Fabric or state and the request has
+  finished, remove the unused secret by ID from the reader app and retry
+  `create`. If the result is uncertain, stop. Don't delete a possible live key.
+* **Only the grant failed:** If `fabric_connection.git` is in state and
+  matches the connection in Fabric, but the release app lacks **User**,
+  run `python scripts/git-reader.py repair`. Confirm the plan adds only
+  `fabric_connection_role_assignment.runner`. This doesn't request a key.
+* **Both resources exist:** Get the ID with
+  `terraform -chdir=infra/terraform/git-reader/connection output -raw connection_id`.
+  Repeat `ConfigureGit` with that ID. If the connection exists only in
+  Fabric or the IDs differ, stop and reconcile the original state with
+  the connection owner. Don't create another connection.
+* **The release app has a different connection selected:** `ConfigureGit`
+  won't replace it. Keep the original connection and use `rotate` to
+  renew it. Don't destroy and recreate it. If the original was deleted,
+  stop. The sample can't repair a stale selection. The release owner
+  must reconcile the app's [Git credentials][credentials] before continuing.
+
+Before expiry, disable releases and wait for active runs to finish. Run
+`python scripts/git-reader.py rotate`. Expect an update to the same
+connection, not a replacement. If a prior rotation stopped after requesting
+a key, the helper asks you to type `recover` to use a new version and keep
+existing keys. Type `rotate` only after reviewing the plan.
+Run `ConfigureGit` again with the returned ID. Before the first release,
+repeat the baseline too. Verify the new credential works before retiring
+the previous secret by its ID in Entra. In **Certificates & secrets**,
+match the previous ID, not the latest one, and delete only the superseded
+reader secret. The helper doesn't revoke keys.
+If verification fails, leave releases disabled and keep the previous key.
+
+To clean up, run `python scripts/git-reader.py destroy`. Confirm only the
+reader connection and its grant are removed. Then review
+`terraform -chdir=infra/terraform/git-reader destroy` before confirming.
+This removes the reader app, its credentials, and its Azure DevOps access.
+Don't remove the operator's Git connection or the release app here.
+
+#### GitHub
+
+The sample doesn't include a GitHub setup job. Continue only if your team
+already has a reviewed way to run the following requests as the release app.
+
 1. **Connection owner:** In Fabric, open **Settings** > **Manage connections
    and gateways** > **Connections**. Find or create a [Git provider
-   connection][git] for the same private repository as Dev. For Azure Repos,
-   use [Azure DevOps - Source Control][ado-git], not the Azure Resource
-   Manager service connection or the Warehouse connection. Confirm that
+   connection][git] for the same private GitHub repository as Dev. Confirm that
    the identity stored in the connection can read the repository.
 2. Select **Manage users** for that connection. Share it with the release
    service principal as [User][share]. Use `runner_object_id` to identify
@@ -637,10 +766,11 @@ It doesn't select the connection or compare the ID with the owner's ID.
 ### Exercise the selected identity
 
 On configured `dev`, choose **Run workflow** in *Caldova practice release*
-or **Run pipeline** in Azure Pipelines. A manual run checks the baseline
-only, even when releases are enabled. Check all three model results in the
-log. This checks Git status, stage assignments, pairings, bindings and
-model queries, not the ability to deploy or execute jobs. Stop if the
+or **Run pipeline** in Azure Pipelines. For Azure Pipelines leave the
+Git connection ID at `none` to run the read-only baseline. Check all
+three model results in the log. This checks Git status, stage assignments,
+pairings, bindings and model queries, not the ability to deploy or
+execute jobs. Stop if the
 runner can't read Git status. Don't substitute a personal credential.
 
 **Ready to merge:** Dev shows three ongoing recalls and one aged recall.

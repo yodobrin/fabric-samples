@@ -41,7 +41,7 @@ create a client secret.
 
 ## Validate locally
 
-From this directory, use Terraform 1.8 or later (below 2.0) and network
+From this directory, use Terraform 1.11 or later (below 2.0) and network
 access to download `microsoft/fabric` 1.16.0 and `hashicorp/azuread` 3.10.0.
 These checks use mock providers for the tests. You don't need to sign in
 or create a variables file.

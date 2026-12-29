@@ -82,7 +82,7 @@ class PrerequisiteTests(unittest.TestCase):
 
     def test_live_terraform_range(self):
         self.tool("az", "2.85.0")
-        for version, expected in [("1.7.9", 1), ("1.8.0", 0), ("1.14.3", 0), ("2.0.0", 1)]:
+        for version, expected in [("1.10.9", 1), ("1.11.0", 0), ("1.14.3", 0), ("2.0.0", 1)]:
             with self.subTest(version=version):
                 self.tool("terraform", f"Terraform v{version}\non linux_amd64")
                 result = self.check("--live")

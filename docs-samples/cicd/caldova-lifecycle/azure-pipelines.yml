@@ -1,3 +1,9 @@
+parameters:
+  - name: gitConnectionId
+    displayName: Fabric Git connection ID (leave none for baseline)
+    type: string
+    default: none
+
 trigger:
   branches:
     include: [dev]
@@ -43,15 +49,27 @@ stages:
 
   # One exclusive environment lock spans both promotions and the server-side wait.
   - ${{ if eq(variables['Build.SourceBranch'], 'refs/heads/dev') }}:
-    - stage: Baseline
-      dependsOn: Validate
-      condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'))
-      jobs:
-        - job: CheckBaseline
-          steps:
-            - template: scripts/promote-steps.yml
-              parameters:
-                target: baseline
+    - ${{ if ne(parameters.gitConnectionId, 'none') }}:
+      - stage: ConfigureGit
+        dependsOn: Validate
+        condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'), eq(variables['CALDOVA_ENABLED'], 'false'))
+        jobs:
+          - job: SelectGitReader
+            steps:
+              - template: scripts/promote-steps.yml
+                parameters:
+                  target: configure-git
+                  gitConnectionId: ${{ parameters.gitConnectionId }}
+    - ${{ else }}:
+      - stage: Baseline
+        dependsOn: Validate
+        condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'))
+        jobs:
+          - job: CheckBaseline
+            steps:
+              - template: scripts/promote-steps.yml
+                parameters:
+                  target: baseline
     - stage: Release
       dependsOn: Validate
       condition: and(succeeded(), ne(variables['Build.Reason'], 'Manual'), eq(variables['CALDOVA_ENABLED'], 'true'))
