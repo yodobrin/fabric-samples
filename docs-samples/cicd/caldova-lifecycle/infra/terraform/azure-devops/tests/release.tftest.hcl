@@ -2,6 +2,15 @@ mock_provider "azuread" {
   mock_data "azuread_application" {
     defaults = { id = "/applications/00000000-0000-0000-0000-000000000001" }
   }
+  mock_data "azuread_service_principal" {
+    defaults = { object_id = "00000000-0000-0000-0000-000000000008" }
+  }
+}
+
+mock_provider "azurerm" {
+  mock_resource "azurerm_resource_group" {
+    defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000007/resourceGroups/caldova-practice-rg" } # Mock scope, pii-allow
+  }
 }
 
 mock_provider "azuredevops" {
@@ -36,6 +45,16 @@ variables {
 
 run "protected_release" {
   command = apply
+  assert {
+    condition = (
+      data.azuread_service_principal.runner.client_id == var.runner_client_id &&
+      azurerm_role_assignment.reader.principal_id == data.azuread_service_principal.runner.object_id &&
+      azurerm_role_assignment.reader.principal_type == "ServicePrincipal" &&
+      azurerm_role_assignment.reader.scope == azurerm_resource_group.practice.id &&
+      azurerm_role_assignment.reader.role_definition_name == "Reader"
+    )
+    error_message = "Limit Azure Reader to the release service principal on the dedicated practice group."
+  }
   assert {
     condition = (
       azuredevops_serviceendpoint_azurerm.runner.credentials[0].serviceprincipalid == var.runner_client_id &&

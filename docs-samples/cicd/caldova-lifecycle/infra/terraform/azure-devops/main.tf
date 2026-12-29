@@ -5,6 +5,10 @@ terraform {
       source  = "hashicorp/azuread"
       version = "= 3.10.0"
     }
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "= 4.81.0"
+    }
     azuredevops = {
       source  = "microsoft/azuredevops"
       version = "= 1.16.0"
@@ -66,9 +70,28 @@ variable "subscription_name" {
   nullable = false
 }
 
+variable "resource_group_location" {
+  description = "Azure region for the empty practice resource group's metadata."
+  type        = string
+  default     = "swedencentral"
+  nullable    = false
+}
+
 provider "azuread" {
   tenant_id = var.runner_tenant_id
   use_cli   = true
+}
+
+provider "azurerm" {
+  tenant_id                       = var.runner_tenant_id
+  subscription_id                 = var.subscription_id
+  use_cli                         = true
+  resource_provider_registrations = "none"
+  features {
+    resource_group {
+      prevent_deletion_if_contains_resources = true
+    }
+  }
 }
 
 provider "azuredevops" {
@@ -78,6 +101,23 @@ provider "azuredevops" {
 
 data "azuread_application" "runner" {
   client_id = var.runner_client_id
+}
+
+data "azuread_service_principal" "runner" {
+  client_id = var.runner_client_id
+}
+
+# AzureCLI@2 selects a subscription before calling Fabric. Keep its scope empty.
+resource "azurerm_resource_group" "practice" {
+  name     = "caldova-practice-rg"
+  location = var.resource_group_location
+}
+
+resource "azurerm_role_assignment" "reader" {
+  scope                = azurerm_resource_group.practice.id
+  role_definition_name = "Reader"
+  principal_id         = data.azuread_service_principal.runner.object_id
+  principal_type       = "ServicePrincipal"
 }
 
 data "azuredevops_project" "practice" {
@@ -155,6 +195,7 @@ resource "azuredevops_pipeline_authorization" "practice" {
   type        = each.key
   resource_id = each.value
   depends_on = [
+    azurerm_role_assignment.reader,
     azuread_application_federated_identity_credential.runner,
     azuredevops_check_approval.sync,
     azuredevops_check_exclusive_lock.release

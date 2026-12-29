@@ -116,9 +116,8 @@ independent approver, stop before enabling releases.
 ### Check Azure DevOps access before setup
 
 If you use Azure Repos, being able to clone the repository doesn't mean
-you can configure the release. Ask the project or resource owner to do
-any setup you can't perform. You don't need project-wide admin access
-to work on the report change.
+you can configure the release. Use an account with the following permissions
+for setup. You don't need project-wide admin access to work on the report change.
 
 | Task | Access to check |
 |---|---|
@@ -128,15 +127,17 @@ to work on the report change.
 | Set pipeline variables | **Edit build pipeline** |
 | Run the manual baseline | **Queue builds** and an available agent |
 | Create an environment or service connection | **Creator** for that resource type |
-| Restrict access and configure checks | Ask each resource administrator |
+| Restrict access and configure checks | **Administrator** on each resource |
 
 See [repository policies][policies], [pipeline permissions][permissions]
 and [approvals and checks][checks]. The service connection and environment
 are separate resources even though both use the name `caldova-practice`.
 The YAML doesn't create the connection or configure these checks.
-Arrange for the app owner to add the federated credential and an Azure
-role administrator to grant access to the practice scope. Neither
-permission comes with Azure DevOps project administration.
+For the Azure Pipelines release setup, use an account that can manage
+the release app's federated credentials and read its service principal.
+In the practice subscription, the account must be able to create and
+delete the resource group and assign and remove **Reader** on that group.
+Azure DevOps project administration doesn't grant these permissions.
 
 With setup complete, a developer needs repository read access, permission
 to create and push a branch, contribute to pull requests and view builds.
@@ -437,16 +438,17 @@ federation for **only the provider you chose** below. Don't create a client
 secret. If you supplied an existing service principal, use its matching
 application (client) ID instead of the `runner_client_id` output.
 
-Terraform assigns Fabric roles, but doesn't change tenant settings. Have
-the administrator allow the service principal to use Fabric public APIs,
+Terraform assigns Fabric roles, but doesn't change tenant settings. As
+a **Fabric administrator**, check that tenant settings allow the release
+service principal to use Fabric public APIs,
 deployment pipelines and Power BI [Execute Queries][query]. Use
 `runner_object_id` to identify the enterprise application, not for sign-in.
 Verify execution rights, model Read and Build, connection access, OneLake
 and Warehouse access. The runner must be able to deploy the selected item
 types. Check the identity used by notebook activities, not just the caller.
 
-After configuring federation, arrange [Git access in Dev](#give-the-release-app-git-access-in-dev)
-with the connection owner. Pull request validation doesn't use the app.
+After configuring federation, [give the release app Git access in Dev](#give-the-release-app-git-access-in-dev).
+Pull request validation doesn't use the app.
 
 Set these nonsecret variables in the chosen provider. Use the reviewed
 Terraform outputs and the commit ID of the verified baseline:
@@ -470,7 +472,8 @@ the same environment, so it also needs operator approval.
 Require the project manager as reviewer on `caldova-production` and prevent
 self-review. Don't include the Dev operator among production reviewers.
 Use a GitHub plan that supports these protections in private repositories.
-Have the app owner configure [OIDC][oidc] for each environment subject.
+Use an account that can manage the app's federated credentials to
+configure [OIDC][oidc] for each environment subject.
 Set `AZURE_CLIENT_ID` to `runner_client_id` and `AZURE_TENANT_ID` to
 `runner_tenant_id`. Azure Identity requests fresh GitHub assertions
 when needed. The [release workflow](.github/workflows/release.yml)
@@ -485,17 +488,19 @@ environment and service connection before it evaluates stage conditions,
 even with `CALDOVA_ENABLED=false`.
 
 Use the [Azure DevOps Terraform configuration](infra/terraform/azure-devops/README.md)
-to prepare both resources and their checks. If your team manages them
-manually, follow the steps below instead. Don't provision them twice.
+to prepare both resources and their checks. It also creates an empty
+Azure resource group, `caldova-practice-rg`, and grants the release app
+**Reader** on that group only. Skip to **For either Azure Pipelines setup**
+after applying the plan. Don't provision these resources twice.
 If `caldova-practice` already exists, check ownership, the client ID
-against `runner_client_id`, and the pipeline permissions with the owner.
+against `runner_client_id`, and the pipeline permissions.
 Don't reuse another app's connection or overwrite its checks.
 
 **Manual alternative:** Follow the
 [workload identity setup][ado-federation] for an Azure Resource
 Manager service connection named `caldova-practice`. Use an authorized
 subscription, `runner_tenant_id` and `runner_client_id`. Don't let Azure
-DevOps register another app. Have the app owner add a federated credential
+DevOps register another app. Add a federated credential
 to the release app using the draft connection's issuer and subject.
 
 Restrict it to this pipeline and enforce a protected `refs/heads/dev`
@@ -507,6 +512,12 @@ pipeline to use it. Add an approval check for the
 Dev operator and an exclusive lock. The approval pauses the `Release`
 stage before Test. The manual `Baseline` stage doesn't use this environment.
 The lock covers the release stage, including its manual validation.
+
+For manual setup only, use the Azure permissions listed under
+[Check Azure DevOps access before setup](#check-azure-devops-access-before-setup).
+Create a dedicated empty resource group
+and [assign Reader](https://learn.microsoft.com/azure/role-based-access-control/role-assignments-portal)
+to the release service principal on that group only. Keep it empty.
 
 **For either Azure Pipelines setup:** Configure the pipeline variables
 where you created the pipeline:
@@ -527,12 +538,9 @@ where you created the pipeline:
   under **Edit** > **Variables**. Leave queue-time overrides off.
 
 The Azure CLI task selects the subscription before it calls Fabric.
-The sample doesn't grant Azure roles. Ask an Azure role administrator to
-check the release app's read access. If needed, assign **Reader** at the
-narrowest approved scope, such as the practice capacity in Azure or a
-dedicated practice resource group for a Fabric trial. The manual baseline
-run tests sign-in. If it fails, check the scope with the administrator
-rather than granting subscription-wide write access.
+The manual baseline run tests sign-in. If it fails, check the tenant,
+subscription and group-scoped Reader assignment. Don't grant
+subscription-wide write access.
 
 Use the project manager's existing
 Azure DevOps account or an authorized group. Exclude the Dev operator and
@@ -558,13 +566,13 @@ Git access. Keep `CALDOVA_ENABLED=false`.
    the identity stored in the connection can read the repository.
 2. Select **Manage users** for that connection. Share it with the release
    service principal as [User][share]. Use `runner_object_id` to identify
-   the app. Give the release engineer the Fabric connection ID, not a token
-   or password. Never put credentials in YAML, variables or Terraform state.
+   the app. Save the Fabric connection ID for the next step. Never put
+   credentials in YAML, variables or Terraform state.
 3. **Release engineer:** Use the app's federated identity in an approved
    setup job, not your personal sign-in. The Git APIs below require at
    least **Contributor** in Dev. As the app, [get the connection][connection]
    and confirm it matches Dev's repository. If you can't read it, stop
-   and check the share with its owner.
+   and check **Manage users** on the connection.
 4. As the app, call [Update My Git Credentials][credentials] once for Dev.
    Use `PATCH /v1/workspaces/{devWorkspaceId}/git/myGitCredentials` with
    the following body. Replace the placeholder with the Fabric connection
