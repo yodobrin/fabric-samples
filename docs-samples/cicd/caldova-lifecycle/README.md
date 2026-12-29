@@ -156,6 +156,12 @@ These commands use Python 3.11 without extra Python packages.
   to check the saved mapping and authentication settings. On `STOP`,
   resolve the mismatch before refreshing. Neither check tests SQL read
   access or changes the workspace.
+* **Check the pipeline before running it.** `python scripts/verify-report.py Test --pipeline`
+  also reads the deployed `PL_Orchestrate_Recall_Medallion` definition.
+  It checks that all four activities are active and compares each workspace
+  and notebook ID with the expected target in Test. You need read and write
+  permissions on the pipeline.
+  The check doesn't start a run. Use `Production` for the next stage.
 
 Both the configuration and verification scripts use `../caldova-infra`
 by default when reading Terraform outputs. If you applied Terraform inside

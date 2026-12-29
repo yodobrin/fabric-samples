@@ -354,7 +354,8 @@ Complete Dev to Test before repeating from Test to practice Production.
    view. Do not pair by matching names alone. The two plans are for setup
    and branch-out, not prerequisites for a stage deployment.
 2. Select `test` or `prod` in the target `VL_Caldova`. Both start on
-   November 1. Check that each pipeline activity uses local notebooks.
+   November 1. Check the pipeline's notebook targets in step 4 before
+   running it.
 3. Direct Lake on SQL [doesn't automatically switch sources][binding].
    In the target stage's [deployment rules][rules], add a data source rule
    for the semantic model. Map its SQL server and database to the target
@@ -389,24 +390,31 @@ Complete Dev to Test before repeating from Test to practice Production.
    then select **Apply**. Reopen the settings and confirm the mapping.
    Don't use personal credentials or the release app for these connections.
 
-   From the clone root, check the saved mapping for the current stage.
+   From the clone root, check the saved mapping and the notebook targets
+   in `PL_Orchestrate_Recall_Medallion` for the current stage.
    Use the exact connection name you chose. If you applied Terraform in
    the clone, append `--from-terraform infra/terraform`.
 
    **Test:**
 
    ```sh
-   python scripts/verify-report.py Test --connection "Caldova Gold Test"
+   python scripts/verify-report.py Test --pipeline --connection "Caldova Gold Test"
    ```
 
    **Production:**
 
    ```sh
-   python scripts/verify-report.py Production --connection "Caldova Gold Production"
+   python scripts/verify-report.py Production --pipeline --connection "Caldova Gold Production"
    ```
 
-   Expect `PASS` for both routing and the mapping with Workspace identity
-   and SSO off. If you see `Automatic`, select the existing connection in
+   Expect `PASS` for routing, all four active notebook targets, and the
+   mapping with Workspace identity and SSO off. The script reads the
+   deployed pipeline definition, which requires read and write permissions.
+   It doesn't run the pipeline. On a notebook mismatch, stop. In the
+   target pipeline, select the named activity and check **Settings** for
+   the workspace and notebook. Resolve the mismatch and rerun the check.
+
+   If you see `Automatic`, select the existing connection in
    **Maps to**, select **Apply**, and run the check again. Don't create a
    duplicate. The next step tests whether the model can read the data.
 5. Repeat the [schema check](#check-the-warehouse-before-loading-data) in

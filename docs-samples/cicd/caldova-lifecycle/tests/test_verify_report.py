@@ -1,5 +1,6 @@
 """Check workspace isolation offline with `python -m unittest discover -s tests -p test_verify_report.py`."""
 
+import base64
 import json
 from pathlib import Path
 import runpy
@@ -37,6 +38,9 @@ class ReportTests(unittest.TestCase):
             return json.dumps(self.account)
         self.assertEqual(cmd[:4], ("az.cmd", "rest", "--method", "get"))
         url = cmd[cmd.index("--url") + 1]
+        if url.startswith("https://api.fabric.microsoft.com/v1/operations/"):
+            self.assertIn(url, [self.poll_url, self.poll_url + "/result"])
+            return json.dumps(self.definition() if url.endswith("/result") else {"status": self.status})
         if url.startswith("https://api.fabric.microsoft.com/v1/connections/"):
             self.assertTrue(url.endswith("/" + self.connection["id"]))
             return json.dumps(self.connection)
@@ -129,3 +133,78 @@ class ReportTests(unittest.TestCase):
             with self.subTest(key=key), patch.dict(item, {key: wrong}), \
                     self.assertRaisesRegex(SystemExit, "STOP: .*" + message):
                 self.run_check("Test", "--connection", "Caldova Gold Test")
+
+    def pipeline_setup(self):
+        workspace = SCRIPT.parents[1] / "workspace"
+        flow = workspace / "PL_Orchestrate_Recall_Medallion.DataPipeline"
+        self.flow_id = str(uuid4())
+        self.responses["items"] = [{"type": "DataPipeline", "id": self.flow_id,
+                                    "displayName": flow.stem, "workspaceId": self.preview}]
+        ids = {}
+        for path in workspace.glob("*.Notebook/.platform"):
+            metadata = json.loads(path.read_text(encoding="utf-8"))
+            item_id = str(uuid4())
+            ids[metadata["config"]["logicalId"]] = item_id
+            self.responses["items"].append({"id": item_id, "workspaceId": self.preview,
+                                            "type": "Notebook", "displayName": path.parent.stem})
+        self.content = json.loads((flow / "pipeline-content.json").read_text(encoding="utf-8"))
+        self.activities = self.content["properties"]["activities"]
+        for activity in self.activities:
+            target = activity["typeProperties"]
+            target["workspaceId"] = self.preview
+            target["notebookId"] = ids[target["notebookId"]]
+
+    def definition(self):
+        payload = base64.b64encode(json.dumps(self.content).encode()).decode()
+        return {"definition": {"parts": [{"path": "pipeline-content.json",
+                                          "payload": payload, "payloadType": "InlineBase64"}]}}
+
+    def pipeline_read(self, cmd, **kwargs):
+        self.assertEqual(cmd[:4], ["az.cmd", "rest", "--method", "post"])
+        self.assertEqual(cmd[cmd.index("--url") + 1],
+                         f"https://api.fabric.microsoft.com/v1/workspaces/{self.preview}"
+                         f"/dataPipelines/{self.flow_id}/getDefinition")
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(self.definition()).encode(), b"")
+
+    def test_live_notebook_ids_match_the_sample_activity_by_activity(self):
+        self.pipeline_setup()
+        self.cloud_setup("Caldova Gold Test")
+        with patch("subprocess.run", side_effect=self.pipeline_read), patch("builtins.print") as output:
+            self.run_check("Test", "--connection", "Caldova Gold Test", "--pipeline")
+            output.assert_any_call("PASS: Refresh Caldova semantic model uses NB_Refresh_Caldova_Model in Test.")
+
+    def test_pipeline_rejects_wrong_workspace_swaps_and_incomplete_definitions(self):
+        self.pipeline_setup()
+        target = self.activities[0]["typeProperties"]
+        other = self.activities[1]["typeProperties"]["notebookId"]
+        with patch("subprocess.run", side_effect=self.pipeline_read), patch("builtins.print") as output:
+            for item, key, wrong in [
+                (target, "workspaceId", str(uuid4())),
+                (target, "notebookId", other),
+                (target, "notebookId", {"type": "Expression", "value": "@pipeline().parameters.id"}),
+                (self.content["properties"], "activities", self.activities[:-1]),
+                (self.activities[1], "name", self.activities[0]["name"]),
+                (self.activities[1], "type", "ForEach"),
+                (self.activities[-1], "state", "Inactive"),
+            ]:
+                with self.subTest(key=key), patch.dict(item, {key: wrong}), \
+                        self.assertRaisesRegex(SystemExit, "STOP:"):
+                    self.run_check("Test", "--pipeline")
+            output.assert_not_called()
+
+    def test_async_pipeline_read_requires_success_before_using_result(self):
+        self.pipeline_setup()
+        op = str(uuid4())
+        self.poll_url = f"https://api.fabric.microsoft.com/v1/operations/{op}"
+        headers = f"INFO: 'x-ms-operation-id': '{op}'\nINFO: 'Retry-After': '7'"
+        accepted = subprocess.CompletedProcess([], 0, b"", headers.encode())
+        with patch("subprocess.run", return_value=accepted), patch("time.sleep") as wait, \
+                patch("builtins.print") as output:
+            self.status = "Failed"
+            with self.assertRaisesRegex(SystemExit, "STOP: .*Failed"):
+                self.run_check("Production", "--pipeline")
+            output.assert_not_called()
+            wait.assert_called_once_with(7)
+            self.status = "Succeeded"
+            self.run_check("Production", "--pipeline")
+            output.assert_any_call("PASS: Publish Gold uses NB_Gold_Publish in Production.")
