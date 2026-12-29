@@ -450,17 +450,12 @@ types. Check the identity used by notebook activities, not just the caller.
 After configuring federation, [give the release app Git access in Dev](#give-the-release-app-git-access-in-dev).
 Pull request validation doesn't use the app.
 
-Set these nonsecret variables in the chosen provider. Use the reviewed
-Terraform outputs and the commit ID of the verified baseline:
-
-| Variable | Value |
-|---|---|
-| `CALDOVA_PIPELINE_ID` | `deployment_pipeline_id` |
-| `CALDOVA_DEV_ID` | `workspace_ids.Dev` |
-| `CALDOVA_TEST_ID` | `workspace_ids.Test` |
-| `CALDOVA_PROD_ID` | `workspace_ids.Production` |
-| `CALDOVA_BASE` | Full SHA of the verified, configured `dev` |
-| `CALDOVA_ENABLED` | `false` during setup |
+Run the settings commands from the clone root before merging the feature.
+They read the Fabric workspace and deployment pipeline IDs and verify
+that `feature/aged-recalls` is one commit ahead of `dev` on `origin`.
+Compare the printed base with your saved starting commit. If they differ,
+stop and repeat the [branch comparison](examples/README.md).
+Keep the output private. The commands don't save files or start a run.
 
 ### GitHub Actions
 
@@ -475,7 +470,14 @@ Use a GitHub plan that supports these protections in private repositories.
 Use an account that can manage the app's federated credentials to
 configure [OIDC][oidc] for each environment subject.
 Set `AZURE_CLIENT_ID` to `runner_client_id` and `AZURE_TENANT_ID` to
-`runner_tenant_id`. Azure Identity requests fresh GitHub assertions
+`runner_tenant_id`. Run the following command and save each `NAME=value`
+pair as an Actions repository variable. Keep `CALDOVA_ENABLED=false`.
+
+```console
+python scripts/release-settings.py --pipeline --from-terraform infra/terraform
+```
+
+Azure Identity requests fresh GitHub assertions
 when needed. The [release workflow](.github/workflows/release.yml)
 uses one concurrency group across Test and the Production approval.
 
@@ -519,23 +521,51 @@ Create a dedicated empty resource group
 and [assign Reader](https://learn.microsoft.com/azure/role-based-access-control/role-assignments-portal)
 to the release service principal on that group only. Keep it empty.
 
-**For either Azure Pipelines setup:** Configure the pipeline variables
-where you created the pipeline:
+**For either Azure Pipelines setup:** Keep releases disabled. If you used
+`infra/terraform` for Fabric, append `--from-terraform infra/terraform`
+to the Python command. For a pipeline managed outside Terraform, go to
+[Set variables in Azure DevOps](#set-variables-in-azure-devops).
 
-- **Terraform:** In `infra/terraform/azure-devops-ci/terraform.tfvars`,
-  uncomment `release`. Fill in the three workspace IDs, the Fabric
-  `deployment_pipeline_id` as `release.pipeline_id`, the starting commit
-  as `base` and the Production approver as `approvers`. Keep `enabled = false`.
-  From the clone root, use the same state. Expect **0 to add, 1 to change,
-  0 to destroy**. Confirm only an in-place pipeline update.
+#### Update the pipeline with Terraform
 
-  ```console
-  terraform -chdir=infra/terraform/azure-devops-ci plan
-  terraform -chdir=infra/terraform/azure-devops-ci apply
-  ```
+```console
+python scripts/release-settings.py --release-block
+```
 
-- **Manual:** Save the variables from the table and `CALDOVA_APPROVERS`
-  under **Edit** > **Variables**. Leave queue-time overrides off.
+Check the Azure pipeline ID and enter the independent Production
+approver's account or group. In `infra/terraform/azure-devops-ci/terraform.tfvars`,
+replace the commented `release` block with the printed block. Keep
+`enabled = false` and use the original CI state. Run:
+
+```console
+terraform -chdir=infra/terraform/azure-devops-ci apply
+```
+
+Enter `yes` only for an in-place update to the existing pipeline variables:
+**0 to add, 1 to change, 0 to destroy**. Continue to
+[Check the release settings](#check-the-release-settings).
+
+#### Set variables in Azure DevOps
+
+```console
+python scripts/release-settings.py --pipeline
+```
+
+Open the pipeline under **Pipelines** > **Pipelines** > **Edit** >
+**Variables**. Add or update each printed `NAME=value` pair using the
+separate name and value fields. Set `CALDOVA_APPROVERS` to the independent
+Production approver's account or group. Keep `CALDOVA_ENABLED=false`.
+Leave queue-time overrides off and save without queuing.
+
+Don't apply `azure-devops-ci` to adopt a pipeline. The release connection
+uses its numeric ID but doesn't add it to the CI state. A separate migration
+requires importing the [pipeline definition](https://registry.terraform.io/providers/microsoft/azuredevops/1.16.0/docs/resources/build_definition#import)
+and any existing [build validation](https://registry.terraform.io/providers/microsoft/azuredevops/1.16.0/docs/resources/branch_policy_build_validation#import)
+and [reviewer policies](https://registry.terraform.io/providers/microsoft/azuredevops/1.16.0/docs/resources/branch_policy_min_reviewers#import)
+and reviewing the plan for changes to variables, triggers, and policies.
+If Terraform already manages them, recover the original state instead.
+
+#### Check the release settings
 
 The Azure CLI task selects the subscription before it calls Fabric.
 The manual baseline run tests sign-in. If it fails, check the tenant,
@@ -543,8 +573,9 @@ subscription and group-scoped Reader assignment. Don't grant
 subscription-wide write access.
 
 Use the project manager's existing
-Azure DevOps account or an authorized group. Exclude the Dev operator and
-the person who starts the run. Don't allow queue-time overrides. The
+Azure DevOps account or an authorized group. Exclude the Dev operator,
+the person who merges, and the person who starts the run. Don't allow
+queue-time overrides. The
 `Review` job uses [manual validation][validation] for Production, not the
 Dev operator's environment check. Confirm the pipeline has enough hosted
 job time for Spark and restrict who can edit the pipeline and its checks.

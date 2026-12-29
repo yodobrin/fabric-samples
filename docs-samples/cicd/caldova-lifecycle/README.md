@@ -147,6 +147,12 @@ These commands use Python 3.11 without extra Python packages.
   Review the operator, tenant, release app and subscription before replacing
   the last five settings in `infra/terraform/azure-devops/terraform.tfvars`.
   Keep the output private. The script doesn't edit files or create resources.
+* **Get release variables.** From the clone root before merging the feature,
+  run `python scripts/release-settings.py --pipeline` for Azure DevOps or
+  GitHub Actions. For a pipeline managed by `azure-devops-ci`, run
+  `python scripts/release-settings.py --release-block` instead. Both read
+  Fabric IDs from Terraform and check the current `dev` commit against
+  the feature branch. Neither command saves variables or starts a run.
 * **Connect the local model.** `python scripts/configure-presentation.py --from-terraform`
   reads the Dev workspace ID from Terraform and looks up `Caldova_Gold`
   in Fabric. It copies the model, report, and full plan into `workspace/`

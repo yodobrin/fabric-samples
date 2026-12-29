@@ -53,3 +53,57 @@ class ReleaseSettingsTests(unittest.TestCase):
         self.client = None
         with self.assertRaisesRegex(SystemExit, "STOP: .*client ID"):
             self.run_script(io.StringIO())
+
+
+class PipelineSettingsTests(unittest.TestCase):
+    def setUp(self):
+        self.workspaces = {stage: str(uuid4()) for stage in ("Dev", "Test", "Production", "Preview")}
+        self.pipeline = str(uuid4())
+        self.base, self.tip = "a" * 40, "b" * 40
+        self.parents = f"{self.tip} {self.base}"
+        self.stdout = io.StringIO()
+
+    def command(self, cmd, **kwargs):
+        if cmd[0] == "git":
+            if cmd[1] == "ls-remote":
+                return f"{self.tip}\trefs/heads/feature/aged-recalls\n{self.base}\trefs/heads/dev\n"
+            self.assertEqual(cmd[1:], ["rev-list", "-1", "--parents", "refs/remotes/origin/feature/aged-recalls"])
+            return self.parents
+        self.assertEqual((cmd[0], *cmd[2:4]), ("terraform", "output", "-json"))
+        if cmd[-1] == "pipeline_id":
+            self.assertEqual(cmd[1], "-chdir=infra/terraform/azure-devops-ci")
+            return "123"
+        self.assertEqual(cmd[1], "-chdir=../caldova-infra")
+        return json.dumps({"workspace_ids": self.workspaces, "deployment_pipeline_id": self.pipeline}[cmd[-1]])
+
+    def run_script(self, mode, approver=""):
+        with patch("sys.argv", [str(SCRIPT), mode]), patch("sys.stdout", self.stdout), \
+                patch("sys.stderr", io.StringIO()), patch("builtins.input", return_value=approver), \
+                patch.object(Path, "is_file", return_value=True), \
+                patch("subprocess.check_output", side_effect=self.command):
+            runpy.run_path(str(SCRIPT), run_name="__main__")
+
+    def test_ui_values_use_the_fabric_pipeline_and_remote_base(self):
+        self.run_script("--pipeline")
+        self.assertEqual(dict(line.split("=", 1) for line in self.stdout.getvalue().splitlines()), {
+            "CALDOVA_DEV_ID": self.workspaces["Dev"], "CALDOVA_TEST_ID": self.workspaces["Test"],
+            "CALDOVA_PROD_ID": self.workspaces["Production"], "CALDOVA_PIPELINE_ID": self.pipeline,
+            "CALDOVA_BASE": self.base, "CALDOVA_ENABLED": "false",
+        })
+
+    def test_release_block_uses_the_original_state_and_escapes_group_names(self):
+        self.run_script("--release-block", r"[Practice]\Review ${group}")
+        block = self.stdout.getvalue()
+        self.assertIn(f'pipeline_id = "{self.pipeline}"', block)
+        self.assertIn(r'  approvers = "[Practice]\\Review $\u007bgroup}"', block)
+        self.assertTrue(block.endswith("  enabled = false\n}\n"))
+
+    def test_invalid_settings_never_print_partial_values(self):
+        with self.assertRaisesRegex(SystemExit, "Production approver"):
+            self.run_script("--release-block", " , ")
+        with patch.dict(self.workspaces, Test=self.workspaces["Dev"]), self.assertRaisesRegex(SystemExit, "distinct"):
+            self.run_script("--pipeline")
+        for self.parents in [f"{self.tip} {'c' * 40}", f"{'d' * 40} {self.base}", f"{self.tip} {self.base} {self.tip}"]:
+            with self.assertRaisesRegex(SystemExit, "part 2"):
+                self.run_script("--pipeline")
+        self.assertEqual(self.stdout.getvalue(), "")
