@@ -36,6 +36,13 @@ variable "runner_object_id" {
   type = string
 }
 
+variable "admin_managed_access" {
+  description = "Use the Basic access an organization administrator assigned to this reader outside Terraform."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 provider "azuread" {
   tenant_id = var.tenant_id
   use_cli   = true
@@ -78,14 +85,23 @@ resource "azuread_service_principal" "reader" {
 }
 
 resource "azuredevops_service_principal_entitlement" "reader" {
+  count                = var.admin_managed_access ? 0 : 1
   origin_id            = azuread_service_principal.reader.object_id
   account_license_type = "express" # Azure DevOps API name for Basic access.
+}
+
+data "azuredevops_service_principal" "reader" {
+  count     = var.admin_managed_access ? 1 : 0
+  origin_id = azuread_service_principal.reader.object_id
 }
 
 resource "azuredevops_group" "reader" {
   scope        = data.azuredevops_project.practice.id
   display_name = local.name
-  members      = [azuredevops_service_principal_entitlement.reader.descriptor]
+  members = [var.admin_managed_access ?
+    data.azuredevops_service_principal.reader[0].descriptor :
+    azuredevops_service_principal_entitlement.reader[0].descriptor
+  ]
 }
 
 resource "azuredevops_project_permissions" "view_project" {

@@ -67,8 +67,9 @@ def review(action, reader, generation, plan_path):
         "destroy": {"fabric_connection.git": ["delete"],
                     "fabric_connection_role_assignment.runner": ["delete"]},
     }
+    # Terraform can preserve the original TF_VAR string in saved-plan JSON.
     if (changes != expected[action] or plan["variables"]["reader"]["value"] != reader
-            or plan["variables"]["generation"]["value"] != generation):
+            or str(plan["variables"]["generation"]["value"]) != str(generation)):
         raise SystemExit("STOP: Unexpected plan. Check the reader inputs and original state.")
     print(f"{action}: {reader['name']} for {reader['url']}")
     print(f"Release service principal: {reader['runner_object_id']}")

@@ -564,6 +564,8 @@ Open the pipeline under **Pipelines** > **Pipelines** > **Edit** >
 separate name and value fields. Set `CALDOVA_APPROVERS` to the independent
 Production approver's account or group. Keep `CALDOVA_ENABLED=false`.
 Leave queue-time overrides off and save without queuing.
+Don't add the Fabric Git connection ID here. Enter it as a run parameter
+when you [give the release app Git access in Dev](#give-the-release-app-git-access-in-dev).
 
 Don't apply `azure-devops-ci` to adopt a pipeline. The release connection
 uses its numeric ID but doesn't add it to the CI state. A separate migration
@@ -605,11 +607,10 @@ the [Azure DevOps source control connection][ado-git]. It doesn't need a
 Fabric role, an Azure subscription role or permission to push changes.
 Your sign-in provisions the resources. The pipeline doesn't use your sign-in.
 
-Before applying, confirm the operator has **Add Users** in the Azure DevOps
-organization. Project permissions alone aren't enough. Terraform uses
-`express` for Basic access. If Azure DevOps denies **Add Users**, keep the
-original state. Resolve organization access first, then plan again in the
-same directory. Don't recreate the app or add it to project Readers.
+Decide who assigns Basic access. By default, Terraform uses the operator's
+organization **Add Users** permission (`express` means Basic). Project
+administration alone isn't enough. If an organization administrator will
+assign Basic instead, follow the handoff in step 2.
 
 1. At the clone root, run the following commands as the setup operator.
    Use a private Python 3.11 virtual environment for the dependencies.
@@ -628,13 +629,20 @@ same directory. Don't recreate the app or add it to project Readers.
 
    ```console
    terraform -chdir=infra/terraform/git-reader init
+   ```
+
+   **If an administrator assigns Basic:** Follow [Administrator handoff](#administrator-handoff)
+   before applying. Otherwise, continue with the default setup.
+
+   ```console
    terraform -chdir=infra/terraform/git-reader apply
    ```
 
-   Review the plan before typing `yes`. Expect a new app and service
-   principal, a Basic entitlement, a dedicated project group, permission
-   to view project information, and **Read** on this repository only.
-   Stop if it changes other resources. Don't use the project Readers group.
+   By default, expect a new app, service principal and Basic entitlement.
+   After an administrator handoff, expect none of those. Both paths add
+   a dedicated group, project visibility and **Read** on this repository
+   only. Stop on changes or deletions. If **Add Users** fails with 5032,
+   keep the state and use the handoff. Don't start over.
 
 3. Create the Fabric connection and grant the release app **User** on it.
    Work on a trusted machine without Terraform tracing or shared logs.
@@ -656,14 +664,45 @@ same directory. Don't recreate the app or add it to project Readers.
    If setup stops, see [Recovery and rotation](#recovery-and-rotation).
 
 4. Open the practice pipeline in Azure Pipelines and select **Run pipeline**.
-   Choose `dev`. In **Fabric Git connection ID (leave none for baseline)**,
+   Set **Pipeline version** to `dev` first. Under **Parameters**, in
+   **Fabric Git connection ID (leave none for baseline)**,
    enter the connection ID from the helper. Select **Run**. `ConfigureGit`
    checks the repository, selects the connection for the federated release
    app in Dev and reads back its Git credentials. It doesn't reconnect Dev,
    sync or deploy. An unexpected existing selection stops the job.
+   Fabric saves the selection for the app. On the next run, leave `none`
+   to select `Baseline` without clearing that selection.
 
    **Expected result:** `Git reader verified for the release app. No deployment requested.`
    A skipped job isn't a pass. Continue to [Exercise the selected identity](#exercise-the-selected-identity).
+
+#### Administrator handoff
+
+Use the original reader directory and state. If setup already started, run
+`terraform -chdir=infra/terraform/git-reader state list`. If it lists
+`azuredevops_service_principal_entitlement.reader` with or without an index,
+Terraform owns access. Don't switch modes or remove the entitlement.
+
+1. If the reader app and service principal don't exist yet, create just
+   those resources for the handoff. Skip this command if both are in state.
+   Stop if only one exists or the plan replaces anything.
+
+   ```console
+   terraform -chdir=infra/terraform/git-reader apply "-target=azuread_service_principal.reader"
+   ```
+
+2. Run `terraform -chdir=infra/terraform/git-reader state show azuread_application.reader`.
+   Give the administrator the exact `display_name` and `client_id`.
+   In **Organization settings** > **Users**, the administrator adds that
+   reader with **Basic**, without selecting a project. If it's already
+   listed, verify Basic instead of adding it again. If you added it to
+   **Contributors** or **Readers**, remove only that membership under
+   **Project settings** > **Permissions** > the group > **Members**.
+   Keep the organization entry. The Terraform lookup can't verify the license.
+3. In `infra/terraform/git-reader`, create `reader.auto.tfvars` containing
+   `admin_managed_access = true`. Keep this local file with the original
+   state through cleanup. Return to [Azure Repos](#azure-repos) step 2
+   and run the full apply. Don't repeat the targeted command.
 
 #### Recovery and rotation
 
@@ -718,7 +757,9 @@ If verification fails, leave releases disabled and keep the previous key.
 To clean up, run `python scripts/git-reader.py destroy`. Confirm only the
 reader connection and its grant are removed. Then review
 `terraform -chdir=infra/terraform/git-reader destroy` before confirming.
-This removes the reader app, its credentials, and its Azure DevOps access.
+Terraform removes the app, credentials, group and grants. If an administrator
+assigned Basic, record the reader name before cleanup and have that administrator
+remove its organization entry afterward. Otherwise Terraform removes it.
 Don't remove the operator's Git connection or the release app here.
 
 #### GitHub

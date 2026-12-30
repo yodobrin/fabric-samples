@@ -81,6 +81,15 @@ class ReaderTests(unittest.TestCase):
         self.assertIn(self.connection, self.stdout.getvalue())
         self.assertTrue(self.issue.call_args.args[0].endswith(self.reader["application_id"] + "/addPassword"))
 
+    def test_saved_plan_accepts_only_the_requested_generation_as_text(self):
+        self.generation = "2"
+        with self.assertRaisesRegex(SystemExit, "Unexpected plan"):
+            self.run("create")
+        self.issue.assert_not_called()
+        self.generation = "1"
+        self.run("create")
+        self.issue.assert_called_once()
+
     def test_reader_waits_for_entra_and_repo_with_one_key(self):
         ready = Mock(token="offline")
         self.token.side_effect = [ClientAuthenticationError("AADSTS7000215"), ready, ready]
