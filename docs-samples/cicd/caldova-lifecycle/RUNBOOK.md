@@ -52,8 +52,10 @@ can stop without merging or configuring release access.
 
 1. [Seed Test and Production and verify the runner](SETUP.md#3-seed-test-and-production-once)
    before merging. Both targets should show two ongoing and zero aged.
-2. Verify that `CALDOVA_BASE` and `dev` match the commit from the
-   successful baseline run, even if setup advanced `dev`. Confirm
+2. Verify that `CALDOVA_BASE`, `dev`, and the feature commit's parent
+   match the successful baseline run. If `dev` moved, keep releases
+   disabled and [repeat the setup checks](SETUP.md#4-set-up-the-runner-and-check-the-baseline).
+   Confirm
    the PR checks and approval are current and the independent Production
    approver is configured (`CALDOVA_APPROVERS` in Azure Pipelines).
 3. After the manual baseline passes and you have release approval:

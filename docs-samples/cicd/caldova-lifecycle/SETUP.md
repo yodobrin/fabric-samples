@@ -470,10 +470,18 @@ Pull request validation doesn't use the app.
 
 Run the settings commands from the clone root before merging the feature.
 They read the Fabric workspace and deployment pipeline IDs and verify
-that `feature/aged-recalls` is one commit ahead of `dev` on `origin`.
-Compare the printed base with your saved starting commit. If they differ,
-stop and repeat the [branch comparison](examples/README.md).
+that the feature commit is directly on the current `dev` on `origin`.
+Compare the printed base with your saved starting commit.
 Keep the output private. The commands don't save files or start a run.
+
+If `dev` advanced after branch-out, keep releases disabled. Fetch `origin`
+and review the intervening commits with the repository owner. Even if
+`/workspace` is unchanged, the settings script won't accept a feature
+based on an older commit. Establish the new Dev baseline, then repeat
+[branch-out and review](RUNBOOK.md#1-branch-out-and-verify-the-change)
+from that commit using an empty Preview workspace. Preserve the old work
+before reusing the branch name. Regenerate the settings and rerun the
+hosted baseline. Don't override the base to bypass the comparison.
 
 ### GitHub Actions
 
