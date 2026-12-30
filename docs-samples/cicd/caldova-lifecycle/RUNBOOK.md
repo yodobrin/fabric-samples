@@ -1,6 +1,6 @@
 ---
 title: Release the Caldova report change
-date: 2026-12-29
+date: 2026-12-30
 status: preview
 tags: [fabric, git, deployment-pipelines]
 ---
@@ -12,8 +12,7 @@ on `dev`. Confirm three ongoing recalls and one aged recall. Keep the
 starting commit ID and leave releases disabled.
 
 This exercise writes to real practice workspaces and replaces tables.
-Sign in to Fabric with the account you used for setup. The live steps
-still need validation.
+Sign in to Fabric with the account you used for setup.
 
 ## 1. Branch out and verify the change
 
@@ -53,7 +52,8 @@ can stop without merging or configuring release access.
 
 1. [Seed Test and Production and verify the runner](SETUP.md#3-seed-test-and-production-once)
    before merging. Both targets should show two ongoing and zero aged.
-2. Verify that `CALDOVA_BASE` and `dev` match the starting commit. Confirm
+2. Verify that `CALDOVA_BASE` and `dev` match the commit from the
+   successful baseline run, even if setup advanced `dev`. Confirm
    the PR checks and approval are current and the independent Production
    approver is configured (`CALDOVA_APPROVERS` in Azure Pipelines).
 3. After the manual baseline passes and you have release approval:
@@ -92,8 +92,10 @@ doesn't pause, stop and check the environment protections in [setup](SETUP.md).
    As the operator, select **Update all** and
    wait for it to finish. Confirm there are no pending changes. Keep Dev
    unchanged through deployment.
-3. Approve only the waiting Test handoff for that run. This isn't approval
-   for Production.
+3. Approve only the waiting Test handoff for that run. In Azure Pipelines,
+   select **Approve** on the `caldova-practice` environment check. When
+   **Test** succeeds, leave **Review** paused until you verify Test.
+   **Resume** starts the **Production** job.
 
 [The shared runner](scripts/release.py) reads Dev Git status. It stops if
 the check fails, either Git head differs from the merge SHA or changes
@@ -111,20 +113,26 @@ deployment history. Confirm Production still shows the original report.
 Share the run link and results with the analyst and project manager.
 
 **Analyst:** Match the receipt to the merge commit. Open the unfiltered
-Test report. Confirm **Ongoing Recalls = 2** and **Ongoing 90+ Days = 1**.
+Test report. If it was already open, select **Refresh visuals**.
+Confirm **Ongoing Recalls = 2** and **Ongoing 90+ Days = 1**.
 The Test window excludes the October recall. Share the run link and your
 results with the project manager.
 
 **Project manager:** Compare the analyst's results with the receipt for
 that run. Reject the release if confirmation is missing, the results differ,
-or Test changed. Otherwise, in Azure Pipelines, open `Review` in the same
-run and select **Resume**. After 24 hours the task rejects a pending request.
-In GitHub Actions, select **Review deployments**,
-choose only `caldova-production`, and select **Approve and deploy**.
+or Test changed.
+
+- **Azure Pipelines:** In the same run, expand **Release** and select
+  **Review** to open the manual validation. Select **Reject** to stop.
+  To approve Production, select **Resume**. This starts the **Production**
+  job without another prompt. After 24 hours the task rejects a pending request.
+- **GitHub Actions:** Select **Review deployments**, choose only
+  `caldova-production`, and select **Approve and deploy**.
 
 After approval the runner checks Test again, uses the **Test** Gold notebook
 ID, and repeats processing and checks in practice Production.
-Open the Production report and verify the same cards.
+Wait for the Production job to succeed. Open the Production report and
+verify the same cards. If it was already open, select **Refresh visuals**.
 
 A later merge to `dev` doesn't change Test by itself. A second deployment
 or a manual Test edit can. The API copies **current stage content**, not a

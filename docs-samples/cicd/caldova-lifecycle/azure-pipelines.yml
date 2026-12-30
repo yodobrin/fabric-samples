@@ -100,6 +100,7 @@ stages:
                 approvers: $(CALDOVA_APPROVERS)
                 allowApproversToApproveTheirOwnRuns: false
                 instructions: >-
+                  Resume starts the Production job without another approval.
                   Confirm the analyst verified two ongoing recalls and one aged recall
                   in Test for this run. Reject if the receipt differs, Test changed,
                   or the analyst hasn't confirmed the results.

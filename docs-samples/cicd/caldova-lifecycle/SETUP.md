@@ -351,9 +351,19 @@ Return here before merging the feature pull request if you want to deploy.
 ## 3. Seed Test and Production once
 
 Keep the approved feature pull request open. Confirm Dev still matches
-the commit you saved. For automated model queries, map the Dev model to
-a fixed identity with read access to its Warehouse. Turn off single
-sign-on and check the [query limitations][query]. Recheck the Dev report.
+the commit you saved. Your personal sign-in can work even if the release
+app can't query the Dev model.
+
+1. In Dev, open **Settings** for `Caldova_Recall_Model`. Under **Data access**,
+   select **Gateway and cloud connections**.
+2. Under **Cloud connections**, map `SqlServer` to a fixed-identity connection
+   for the Dev Warehouse. For this exercise, create `Caldova Gold Dev` with
+   **OAuth 2.0** and single sign-on (SSO) off. Keep the supplied server and
+   database. Use an account authorized to read `dbo.monthly_recall_summary`
+   on behalf of everyone who can query the model.
+3. Select **Apply**. Reopen the settings and confirm **Maps to** shows
+   `Caldova Gold Dev` instead of **Default: Single Sign-On**. Recheck the
+   Dev report and the [query limitations][query].
 
 Use the deployment pipeline in Fabric, **not** separate Git imports.
 Complete Dev to Test before repeating from Test to practice Production.
@@ -823,6 +833,9 @@ three model results in the log. This checks Git status, stage assignments,
 pairings, bindings and model queries, not the ability to deploy or
 execute jobs. Stop if the
 runner can't read Git status. Don't substitute a personal credential.
+If the Dev model query returns HTTP 401 after Git verification, check
+the [Dev cloud connection](#3-seed-test-and-production-once) and the
+release app's model permissions before repeating the baseline.
 
 **Ready to merge:** Dev shows three ongoing recalls and one aged recall.
 Test and Production each show two ongoing and zero aged. The hosted baseline check

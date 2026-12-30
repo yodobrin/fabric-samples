@@ -1,6 +1,6 @@
 ---
 title: "Microsoft Fabric CI/CD: From feature branch to production"
-date: 2026-12-29
+date: 2026-12-30
 status: preview
 tags: [fabric, cicd, deployment-pipelines]
 ---
@@ -20,7 +20,8 @@ Your first goal is to open `Caldova_Drug_Recall_Overview` in Dev.
 On the **Recall Overview** page, look for four total recalls, three
 ongoing recalls, and **1** on **Ongoing 90+ Days**.
 
-**Preview:** The end-to-end release hasn't been verified yet.
+**Preview:** The Azure Pipelines walkthrough completed through practice
+Production. The GitHub Actions path hasn't been verified end to end.
 Use only dedicated practice workspaces, never business data. The sample
 replaces tables, even in the practice workspace named Production.
 
