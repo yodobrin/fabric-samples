@@ -1,7 +1,10 @@
 """Exercise both transitions with simulated API responses, never credentials."""
 
+from contextlib import chdir
 from pathlib import Path
+import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -157,6 +160,51 @@ class GitSetupTests(unittest.TestCase):
             self.configure(self.bound, dict(self.status, remoteCommitHash="newer"))
 
 
+class SetupHistoryTests(unittest.TestCase):
+    def test_only_setup_accepts_a_clean_ancestor_with_the_same_workspace(self):
+        def git(*args):
+            return subprocess.check_output(["git", *args], text=True).strip()
+
+        def save(path, text):
+            Path(path).write_text(text)
+            git("add", path)
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",  # pii-allow: reserved test domain
+                "commit", "--no-gpg-sign", "-qm", text)
+            return git("rev-parse", "HEAD")
+
+        with TemporaryDirectory() as root, chdir(root):
+            git("init", "-q")
+            Path("workspace").mkdir()
+            original = save("workspace/notebook", "baseline")
+            setup = save("pipeline.yml", "setup")
+            api = Mock()
+            status = dict(workspaceHead=original, remoteCommitHash=setup, changes=[])
+            details = dict(branchName="dev", directoryName="/workspace")
+            api.call.side_effect = lambda path, **kw: (
+                status if path.endswith("/status") else {"gitProviderDetails": details})
+            practice = Practice()
+            practice.head, practice.remote = original, setup
+            r.baseline_check(practice, "pipeline", ["Dev", "Test", "Production"], setup)
+            self.assertEqual(practice.deployments, [])
+            with self.assertRaisesRegex(ValueError, "Update from Git"):
+                r.verify_dev(api, "Dev", setup)
+            with patch.dict(status, changes=[{"workspaceChange": "Modified"}]), self.assertRaisesRegex(
+                    ValueError, "isn't clean"):
+                r.verify_dev(api, "Dev", setup, setup=True)
+            with patch.dict(details, directoryName="/other"), self.assertRaisesRegex(ValueError, "tracks"):
+                r.verify_dev(api, "Dev", setup, setup=True)
+            with patch.dict(details, branchName="other"), self.assertRaisesRegex(ValueError, "tracks"):
+                r.verify_dev(api, "Dev", setup, setup=True)
+            with patch.dict(status, workspaceHead="f" * 40), self.assertRaisesRegex(ValueError, "identical"):
+                r.verify_dev(api, "Dev", setup, setup=True)
+            with patch.dict(status, workspaceHead=setup, remoteCommitHash=original), self.assertRaisesRegex(
+                    ValueError, "identical"):
+                r.verify_dev(api, "Dev", original, setup=True)
+            status["remoteCommitHash"] = save("workspace/notebook", "changed")
+            with self.assertRaisesRegex(ValueError, "identical"):
+                r.verify_dev(api, "Dev", status["remoteCommitHash"], setup=True)
+
+
 class Practice:
     def __init__(self):
         self.stages = [
@@ -195,6 +243,8 @@ class Practice:
     def call(self, path, body=None, **kwargs):
         if path == "workspaces/Dev/git/myGitCredentials" and body is None:
             return self.git_credentials
+        if path == "workspaces/Dev/git/connection" and body is None:
+            return {"gitProviderDetails": dict(branchName="dev", directoryName="/workspace")}
         if path == "workspaces/Dev/git/status" and body is None:
             return dict(remoteCommitHash=self.remote, workspaceHead=self.head,
                         changes=[{"workspaceChange": "Modified"}] if self.local_edit else [])

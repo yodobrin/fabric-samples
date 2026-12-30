@@ -1,6 +1,6 @@
 ---
 title: Set up the Caldova sample
-date: 2026-12-29
+date: 2026-12-30
 status: preview
 tags: [fabric, git, terraform, deployment-pipelines]
 ---
@@ -759,9 +759,13 @@ It doesn't select the connection or compare the ID with the owner's ID.
    `202`, wait for the operation to succeed and retrieve its result.
    A status result confirms read access. If the call fails, check repository
    access and use the Fabric error code and request ID when available.
-3. To proceed, `workspaceHead` and `remoteCommitHash` must both match the
-   reviewed `dev` commit and `changes` must be empty. Otherwise, stop and
-   have the operator review the differences. Don't discard workspace edits.
+3. `remoteCommitHash` must match the run's `dev` commit and `changes` must
+   be empty. A setup commit outside `/workspace` can leave `workspaceHead`
+   at an earlier commit with nothing to update in Fabric. During Git setup
+   and baseline checks, the runner verifies that the earlier commit is an
+   ancestor and both `/workspace` trees are identical. If it can't, check
+   the Git history and workspace differences. Don't discard workspace edits.
+   Promotion still requires both commit IDs to match the reviewed change.
 
 ### Exercise the selected identity
 

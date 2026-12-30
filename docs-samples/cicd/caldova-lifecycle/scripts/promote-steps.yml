@@ -7,6 +7,8 @@ parameters:
     default: none
 steps:
   - checkout: self
+    ${{ if in(parameters.target, 'configure-git', 'baseline') }}:
+      fetchDepth: 0
   - ${{ if in(parameters.target, 'test', 'production') }}:
     - download: current
       artifact: release

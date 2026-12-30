@@ -237,16 +237,41 @@ def configure_git(client, workspace, head):
     require(current.get("source") == expected["source"]
             and current.get("connectionId", "").lower() == connection_id,
             "The release app doesn't have the expected Git connection. Stop and review it.")
-    verify_dev(client, workspace, head)
+    verify_dev(client, workspace, head, setup=True)
     print("Git reader verified for the release app. No deployment requested.")
 
 
-def verify_dev(client, workspace, commit):
+def same_workspace_tree(previous, commit):
+    if not all(isinstance(ref, str) and re.fullmatch(r"[0-9a-f]{40}", ref)
+               for ref in (previous, commit)):
+        return False
+    history = subprocess.run(["git", "merge-base", "--is-ancestor", previous, commit],
+                             stderr=subprocess.PIPE)
+    if history.returncode:
+        return False
+
+    def tree(ref):
+        return subprocess.check_output(["git", "ls-tree", ref, "--", "workspace"], text=True)
+
+    original = tree(previous)
+    return original.startswith("040000 tree ") and original == tree(commit)
+
+
+def verify_dev(client, workspace, commit, *, setup=False):
     status = client.call(f"workspaces/{workspace}/git/status", result=True)
     require(status["remoteCommitHash"] == commit, "Remote moved. Review the newer run.")
-    require(status["workspaceHead"] == commit,
-            "Dev isn't at the reviewed commit. Have the operator review and Update from Git in Dev.")
     require(status["changes"] == [], "Dev isn't clean. Review changes in Fabric before releasing.")
+    previous = status["workspaceHead"]
+    if previous != commit and setup:
+        details = client.call(f"workspaces/{workspace}/git/connection")["gitProviderDetails"]
+        require(details["branchName"] == "dev" and details["directoryName"].strip("/") == "workspace",
+                "Check that Dev tracks the dev branch at /workspace.")
+        require(same_workspace_tree(previous, commit),
+                "Can't verify identical /workspace content. Review Dev changes and Git history.")
+        print(f"Dev at {previous} matches /workspace at {commit} with no pending changes.", flush=True)
+        return
+    require(previous == commit,
+            "Dev isn't at the reviewed commit. Have the operator review and Update from Git in Dev.")
     print(f"Dev and the remote branch match {commit} with no pending changes.", flush=True)
 
 
@@ -330,7 +355,7 @@ def baseline_check(client, pipeline, workspaces, head):
         require(credentials.get("source") == "ConfiguredConnection" and credentials.get("connectionId"),
                 "The runner needs a configured Git connection in Dev. "
                 "Set My Git Credentials as the release app, not the operator. See SETUP.md.")
-    verify_dev(client, workspaces[0], head)
+    verify_dev(client, workspaces[0], head, setup=True)
     previous = None
     for stage in stages:
         items = inventory(client, pipeline, stage)
