@@ -39,6 +39,7 @@ run "only_reader_gets_scoped_access" {
     condition = (
       azuredevops_service_principal_entitlement.reader.origin_id == azuread_service_principal.reader.object_id &&
       azuredevops_service_principal_entitlement.reader.origin_id != var.runner_object_id &&
+      azuredevops_service_principal_entitlement.reader.account_license_type == "express" &&
       azuredevops_git_permissions.read_sample.repository_id == data.azuredevops_git_repository.practice.id &&
       azuredevops_git_permissions.read_sample.permissions == tomap({ GenericRead = "Allow" }) &&
       azuredevops_project_permissions.view_project.permissions == tomap({ GENERIC_READ = "Allow" }) &&

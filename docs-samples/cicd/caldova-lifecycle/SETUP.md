@@ -605,6 +605,12 @@ the [Azure DevOps source control connection][ado-git]. It doesn't need a
 Fabric role, an Azure subscription role or permission to push changes.
 Your sign-in provisions the resources. The pipeline doesn't use your sign-in.
 
+Before applying, confirm the operator has **Add Users** in the Azure DevOps
+organization. Project permissions alone aren't enough. Terraform uses
+`express` for Basic access. If Azure DevOps denies **Add Users**, keep the
+original state. Resolve organization access first, then plan again in the
+same directory. Don't recreate the app or add it to project Readers.
+
 1. At the clone root, run the following commands as the setup operator.
    Use a private Python 3.11 virtual environment for the dependencies.
    Append `--from-terraform infra/terraform` to the second command only

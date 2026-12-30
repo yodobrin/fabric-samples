@@ -79,7 +79,7 @@ resource "azuread_service_principal" "reader" {
 
 resource "azuredevops_service_principal_entitlement" "reader" {
   origin_id            = azuread_service_principal.reader.object_id
-  account_license_type = "basic"
+  account_license_type = "express" # Azure DevOps API name for Basic access.
 }
 
 resource "azuredevops_group" "reader" {
