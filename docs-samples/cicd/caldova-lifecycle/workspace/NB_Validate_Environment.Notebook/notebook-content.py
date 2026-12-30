@@ -11,24 +11,21 @@
 # MARKDOWN ********************
 
 # # NB_Validate_Environment
-# One notebook, one probe, two assertions. Reduces any medallion environment to a
-# **fingerprint**: a structural and content signature independent of item IDs, item names,
-# physical layout, and the code that produced it.
-# | Mode | Assertion |
-# |---|---|
-# | `gate` | fingerprint(env) satisfies declared expectations. Pre-demo readiness |
-# | `compare` | fingerprint(candidate) == fingerprint(baseline). Do both environments match? |
-# **Three outcomes, never ambiguous:** `PASS`, `MISMATCH` (the validation notebook worked and found a real
-# difference), `ERROR` (it could not judge). The full report is always produced before
-# any failure is raised. Never abort on the first failed check.
-# **Self-contained on purpose.** No `%run`, no Variable Library dependency in `compare` mode.
-# This is the one item that must work when other items are broken.
+# Use `gate` to check the active window and recompute Gold from Silver. Use `compare`
+# to check candidate tables against baseline fingerprints without a Variable Library.
+# A successful interactive run prints `PASS`. A difference (`MISMATCH`), a blocked
+# check (`ERROR`), or a failed report save prints the full report and fails the run.
 
 # PARAMETERS CELL ********************
 
 # Mode: "gate" or "compare".
 MODE = "gate"
 EXPECTED_STATE = "baseline"
+
+# For automation, set RETURN_REPORT to True to return JSON via notebook.exit on success.
+# Set REPORT_SINK to a OneLake abfss path to save the full report even on failure.
+RETURN_REPORT = False
+REPORT_SINK = None
 
 # gate mode: resolve by name through notebookutils. Never by hardcoded ID.
 GATE_CONTRACT = {
@@ -59,45 +56,18 @@ GATE_CONTRACT = {
         "silver.valid": ["recall_number"],
         "gold.summary": ["month_start", "classification", "reason_category"],
     },
-    # Roles whose business key must additionally be UNIQUE. Deliberately not every role:
-    # bronze.raw legitimately holds several revisions of the same recall_number, which is
-    # exactly what NB_Silver_Transform's latest-record window deduplicates. Asserting
-    # uniqueness there would fail a correct pipeline, so the contract states where
-    # uniqueness is actually promised: after dedup, and on an aggregate's group-by key.
+    # Bronze allows revisions. Only deduplicated Silver and grouped Gold require unique keys.
     "unique_key_roles": ["silver.valid", "gold.summary"],
-    # A role with no declared key silently skips every key check, which is the same
-    # vacuous PASS as a key column that does not exist. Exemption must therefore be
-    # stated, not inferred from an omission. silver.rejected is exempt because a rejected
-    # row may be rejected precisely FOR having no usable key.
+    # A missing key can be the reason a row was rejected.
     "key_exempt_roles": ["silver.rejected"],
-    # Roles where a null business key is a defect. bronze.raw is deliberately absent:
-    # it is the raw landing zone, pre-validation by definition, and NB_Bronze_Ingest
-    # seeds a malformed record there on purpose so the Silver quality branch has
-    # something to reject. Asserting key integrity on it is a category error, and it is
-    # only visible now because missing values are kept as NULL instead of "".
-    #
-    # Bronze's null keys are not ignored though: they are reconciled against the reject
-    # table below. A keyless Bronze row that does NOT appear as a rejected row means the
-    # pipeline dropped it silently, which is the failure worth catching here.
+    # Keyless Bronze rows are reconciled against rejects instead.
     "null_keys_must_be_zero": ["silver.valid", "gold.summary"],
     # One seeded reject in six rows (Default/dev) or five (test/prod).
     "max_rejected_ratio": 0.20,
 }
 
-# Cross-layer derivability. Gold is an aggregate OF Silver, so it must be recomputable from
-# Silver at read time.
-#
-# Every other check in this notebook is per-table: row count, null keys, reject ratio. That
-# is exactly how a stale Gold passed twice. The pipeline's T-SQL Script activity read the
-# Silver staging table through the SQL analytics endpoint, whose refresh after a Spark write
-# is asynchronous, so it published the PREVIOUS run's aggregate: silver 50 rows -> gold 98
-# groups, then 31 on an otherwise identical rerun. Both runs were green, and this notebook
-# said PASS both times, because 98 groups and 31 groups are each individually well-formed.
-#
-# This check recomputes the aggregate from Silver and asserts equality with what Gold holds.
-# It is a deliberate reimplementation of NB_Gold_Publish's aggregation rather than a shared
-# import: a validator that calls the code under test can only prove that code ran, not that it
-# was right.
+# Stale Gold can pass row-count checks. Recompute it independently from Silver
+# rather than reusing the calculation under test in NB_Gold_Publish.
 DERIVABILITY = {
     "source_role": "silver.valid",
     "target_role": "gold.summary",
@@ -135,13 +105,6 @@ EXCLUDED_COLUMNS = ["ingested_at_utc", "source_mode", "run_id"]
 
 # Canonicalization contract version. A mismatch is an ERROR, not a MISMATCH.
 CANON_VERSION = "1"
-
-# Where to persist the full report, as a OneLake abfss path. Fabric does not expose
-# notebook stdout to the jobs API, and the ERROR and MISMATCH paths raise instead of
-# calling notebook.exit, so printing alone makes the report unreachable to any caller
-# on exactly the two outcomes that matter. When set, the report is written here before
-# anything is raised, which keeps the run red while still delivering the diagnostics.
-REPORT_SINK = None
 
 # Per-column overrides for the canonicalization contract.
 DECIMAL_SCALE = {}          # column -> scale. Floats REQUIRE an entry here or it is an ERROR.
@@ -838,62 +801,37 @@ except Exception as exc:
     record("Binding", "validation completed", False,
            f"unhandled failure: {exc}", severity="ERROR")
 
-errors = [c for c in REPORT["checks"] if c["status"] == "ERROR"]
-mismatches = [c for c in REPORT["checks"] if c["status"] == "MISMATCH"]
-
-# ERROR outranks MISMATCH. Distinguishing them is what stops the stage failure mode where a
-# binding problem is read by the room as "Copilot got it wrong".
-REPORT["outcome"] = "ERROR" if errors else ("MISMATCH" if mismatches else "PASS")
+statuses = [check["status"] for check in REPORT["checks"]]
+errors = statuses.count("ERROR")
+mismatches = statuses.count("MISMATCH")
+REPORT["outcome"] = "ERROR" if errors else "MISMATCH" if mismatches else "PASS"
 REPORT["summary"] = {
-    "total": len(REPORT["checks"]),
-    "passed": len([c for c in REPORT["checks"] if c["status"] == "PASS"]),
-    "mismatches": len(mismatches),
-    "errors": len(errors),
+    "total": len(statuses),
+    "passed": statuses.count("PASS"),
+    "mismatches": mismatches,
+    "errors": errors,
 }
 
-print(json.dumps(REPORT, indent=2, default=str))
-
-
-def emit_report():
-    """Persist the report before any raise. Never let a sink failure hide the outcome.
-
-    A sink failure used to be printed and otherwise ignored, so a run whose report never
-    reached OneLake still exited PASS. The verdict was then unreviewable: the only
-    surviving evidence was console output in a session that is about to end. The outcome
-    is not downgraded (the data really was checked), but the failure is recorded in the
-    report and re-raised after the verdict is rendered, so it cannot pass unnoticed.
-    """
-    if not REPORT_SINK:
-        return None
+# Save before raising. A failed save must not mask the validation verdict.
+if REPORT_SINK:
     try:
-        notebookutils.fs.put(REPORT_SINK, json.dumps(REPORT, default=str), True)
-        return None
+        if notebookutils.fs.put(REPORT_SINK, json.dumps(REPORT, default=str), True) is False:
+            raise RuntimeError("fs.put returned False")
     except Exception as exc:
-        message = f"could not write REPORT_SINK {REPORT_SINK}: {exc}"
-        print(message)
-        REPORT["sink_error"] = message
-        return message
+        REPORT["sink_error"] = f"could not write REPORT_SINK {REPORT_SINK}: {exc}"
 
+if errors or mismatches or "sink_error" in REPORT:
+    print(json.dumps(REPORT, indent=2, default=str))
+    if errors:
+        raise RuntimeError(f"VALIDATION ERROR: {errors} blocking failure(s). See the report above.")
+    if mismatches:
+        raise AssertionError(f"MISMATCH: {mismatches} difference(s). See the report above.")
+    raise RuntimeError(REPORT["sink_error"])
 
-sink_error = emit_report()
-
-if REPORT["outcome"] == "ERROR":
-    raise RuntimeError(
-        f"VALIDATION ERROR: could not judge this environment. {len(errors)} blocking failure(s). "
-        "This is an infrastructure, binding, or contract failure, NOT a data difference."
-    )
-if REPORT["outcome"] == "MISMATCH":
-    raise AssertionError(
-        f"MISMATCH: validation worked and found {len(mismatches)} real difference(s). "
-        "See the report above for which checks failed."
-    )
-if sink_error:
-    raise RuntimeError(
-        f"Validation itself PASSED, but the report could not be persisted, so there is no "
-        f"durable evidence of that verdict. {sink_error}"
-    )
-
-notebookutils.notebook.exit(json.dumps(REPORT, default=str))
+if str(RETURN_REPORT).strip().lower() == "true":
+    notebookutils.notebook.exit(json.dumps(REPORT, default=str))
+else:
+    print("PASS")
 
 # METADATA ********************
 

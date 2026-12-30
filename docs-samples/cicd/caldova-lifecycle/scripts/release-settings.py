@@ -4,7 +4,7 @@ Run `python scripts/release-settings.py` from the clone root. `az account show`
 reads the selected subscription and signed-in user. `terraform output` reads
 the tenant and release app from the Fabric setup. Use --from-terraform
 infra/terraform for an in-clone setup. For pipeline variables, Git checks
-the feature commit against dev on origin. No files or resources are changed.
+the local setup revision against dev on origin. No files or resources are changed.
 """
 
 import argparse
@@ -70,19 +70,15 @@ def starting_commit():
         raise ValueError("Run from the root of your private Caldova clone.")
     try:
         remote = subprocess.check_output(
-            ["git", "ls-remote", "--heads", "origin", "refs/heads/dev",
-             "refs/heads/feature/aged-recalls"], text=True)
-        parents = subprocess.check_output(
-            ["git", "rev-list", "-1", "--parents", "refs/remotes/origin/feature/aged-recalls"],
-            text=True).split()
+            ["git", "ls-remote", "--heads", "origin", "refs/heads/dev"], text=True)
+        local = subprocess.check_output(
+            ["git", "rev-parse", "HEAD", "refs/remotes/origin/dev"], text=True).split()
     except (OSError, subprocess.CalledProcessError) as exc:
         raise ValueError("Check your Git access and run git fetch origin in the clone.") from exc
     refs = {ref: sha for sha, ref in (line.split() for line in remote.splitlines())}
     base = refs.get("refs/heads/dev", "")
-    tip = refs.get("refs/heads/feature/aged-recalls")
-    if not re.fullmatch("[0-9a-f]{40}", base) or parents != [tip, base]:
-        raise ValueError("Run git fetch origin and repeat the part 2 comparison. "
-                         "The feature must be one commit directly on the current dev branch.")
+    if not re.fullmatch("[0-9a-f]{40}", base) or local != [base, base]:
+        raise ValueError("Fetch origin and check out the current dev setup commit before rehearsal.")
     return base
 
 

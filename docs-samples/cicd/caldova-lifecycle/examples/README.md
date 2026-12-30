@@ -1,13 +1,13 @@
 ---
 title: Fix the Ongoing 90+ Days calculation in Preview
-date: 2026-12-28
+date: 2026-12-30
 status: preview
 tags: [fabric, cicd, power-bi]
 ---
 
 # Fix the Ongoing 90+ Days calculation in Preview
 
-Complete [Dev setup](../SETUP.md#2-build-dev-as-the-original-team-would)
+Complete the [setup rehearsal](../SETUP.md#5-rehearse-through-test)
 and [branch out in Fabric](../RUNBOOK.md).
 Keep the unfiltered Dev report open. As of December 31, 2024, recall D
 has been ongoing for 91 days and A for exactly 90. Why does **Ongoing
@@ -111,6 +111,28 @@ line in `workspace/NB_Gold_Publish.Notebook/notebook-content.py`.
 Stop if the base moved or any model, report or setup change appears in
 the history. Don't commit an address and then revert it. The address
 would remain in Git history.
+
+From the clean clone, add the day-90 case outside the Fabric workspace:
+
+```console
+git switch --track origin/feature/aged-recalls
+python examples/prepare-fix.py
+git --no-pager diff -- tests/solution.json
+```
+
+Review the new test for recall A, `target: production`, `state: feature`,
+and the expected cards: Dev **3 and 2**, Test and Production **2 and 1**.
+Then add the test to the same PR:
+
+```console
+git add tests/solution.json
+git commit -m "Test the day-90 boundary and request production promotion"
+git push origin feature/aged-recalls
+git fetch origin
+git --no-pager diff origin/dev...origin/feature/aged-recalls
+```
+
+Expect two commits and only the Gold notebook and test file in the diff.
 
 If the model shows **Conflict**, another author might have changed a
 different file in the same model. Preserve your notebook work and review

@@ -1,6 +1,8 @@
 """Exercise both transitions with simulated API responses, never credentials."""
 
 from contextlib import chdir
+from base64 import b64encode
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -11,6 +13,7 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import release as r
+import plan_experiment
 
 
 class IdentityTests(unittest.TestCase):
@@ -207,6 +210,7 @@ class SetupHistoryTests(unittest.TestCase):
 
 class Practice:
     def __init__(self):
+        self.deadline = float("inf")
         self.stages = [
             dict(id=name, workspaceId=name, order=i, displayName=name)
             for i, name in enumerate(("Dev", "Test", "Production"))
@@ -234,6 +238,7 @@ class Practice:
         self.git_credentials = {"source": "ConfiguredConnection", "connectionId": "practice"}
         self.wrong_binding = False
         self.aged = None
+        self.dev_aged = 2
 
     def pages(self, path):
         if path == "pipeline/stages":
@@ -248,14 +253,14 @@ class Practice:
         if path == "workspaces/Dev/git/status" and body is None:
             return dict(remoteCommitHash=self.remote, workspaceHead=self.head,
                         changes=[{"workspaceChange": "Modified"}] if self.local_edit else [])
-        if path == "pipeline/deploy":
+        if path in ("pipeline/deploy", "pipeline/deploy?beta=true"):
             self.deployments.append(body)
             if self.aged is None:
                 self.aged = 1
             for row in self.items[body["targetStageId"]].values():
                 if any(i["sourceItemId"] == row["sourceItemId"] for i in body["items"]):
                     row["lastDeploymentTime"] = "released"
-            return {"status": "Succeeded"}
+            return {"status": "Succeeded", "operationId": "deployment"}
         if "/warehouses/" in path:
             return {"properties": {"connectionString": "example.datawarehouse.fabric.microsoft.com"}}
         raise AssertionError(path)
@@ -272,7 +277,7 @@ class Practice:
         elif path.endswith("/executeQueries"):
             row = {"[Open]": 3 if stage == "Dev" else 2}
             if "[Ongoing 90+ Days]" in body["queries"][0]["query"]:
-                row["[Aged]"] = (1 if stage == "Dev" else 0) if self.aged is None else self.aged
+                row["[Aged]"] = self.dev_aged if stage == "Dev" else (self.aged or 0)
             data = {"results": [{"tables": [{"rows": [row]}]}]}
         else:
             raise AssertionError(path)
@@ -286,7 +291,9 @@ class Practice:
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.api = Practice()
-        self.manifest = {"commit": "reviewed", "items": sorted(r.SELECTION)}
+        spec = json.loads((Path(__file__).parent / "day-90.json").read_bytes())
+        self.manifest = {"commit": "reviewed", "items": [r.GOLD],
+                         **{key: spec[key] for key in ("state", "expected", "target")}}
 
     def promote(self, receipt=None):
         return r.promote(self.api, "pipeline", ["Dev", "Test", "Production"],
@@ -296,14 +303,131 @@ class ReleaseTests(unittest.TestCase):
         self.api.head = self.api.remote = "baseline"
         r.baseline_check(self.api, "pipeline", ["Dev", "Test", "Production"], "baseline")
         self.api.aged = 0
-        with self.assertRaisesRegex(ValueError, "Expected model results"):
-            r.baseline_check(self.api, "pipeline", ["Dev", "Test", "Production"], "baseline")
+        r.baseline_check(self.api, "pipeline", ["Dev", "Test", "Production"], "baseline")
         self.api.remote = "newer"
         with self.assertRaisesRegex(ValueError, "Remote moved"):
             r.baseline_check(self.api, "pipeline", ["Dev", "Test", "Production"], "baseline")
         self.assertEqual(self.api.head, "baseline")
         self.assertEqual(self.api.deployments, [])
         self.assertEqual(self.api.jobs, [])
+
+    def test_rehearsal_stops_at_test_with_original_counts(self):
+        self.api.dev_aged, self.api.aged = 1, 0
+        self.manifest.update(target="test", state="baseline")
+        for stage, counts in self.manifest["expected"].items():
+            counts["[Aged]"] = 1 if stage == "Dev" else 0
+        receipt = self.promote()
+        self.assertEqual(receipt["cards"], {"[Open]": 2, "[Aged]": 0})
+        self.assertEqual(self.api.jobs[-1][2]["EXPECTED_STATE"]["value"], "baseline")
+        with self.assertRaisesRegex(ValueError, "stops after Test"):
+            self.promote(receipt)
+        self.assertEqual(len(self.api.deployments), 1)
+
+    def test_wrong_dev_result_blocks_all_deployments(self):
+        self.api.dev_aged = 1
+        with self.assertRaisesRegex(ValueError, "Dev: Expected"):
+            self.promote()
+        self.assertFalse(self.api.deployments)
+
+    def test_report_only_uses_stage_local_report_ids_and_retains_regression(self):
+        self.manifest["items"] = [r.REPORT]
+        receipt = self.promote()
+        self.promote(receipt)
+        for stage, body in zip(("Dev", "Test"), self.api.deployments):
+            self.assertEqual(body["items"], [{"itemType": "Report",
+                                              "sourceItemId": self.api.items[stage][r.REPORT]["itemId"]}])
+        self.api = Practice()
+        self.api.aged = 0
+        with self.assertRaisesRegex(ValueError, "Test: Expected"):
+            self.promote()
+
+    def experiment(self, *, value_set="test", fail=False, tamper=False):
+        plan = str(uuid4())
+        self.manifest.update(target="test", testPlan=plan)
+        original, pages = self.api.call, self.api.pages
+        items = self.api.items["Test"]
+        root = Path(__file__).resolve().parents[1]
+
+        def call(path, body=None, **kwargs):
+            if path == "pipeline/deploy?beta=true":
+                self.assertEqual(body["options"], {"deploymentPlan": {"itemId": plan,
+                                                                     "referenceType": "ByItemId"}})
+                if fail:
+                    raise ValueError("Failed action")
+            if "/variableLibraries/" in path:
+                return {"properties": {"activeValueSetName": value_set}}
+            if path.endswith("/getDefinition"):
+                if path == f"workspaces/Test/deploymentPlans/{plan}/getDefinition":
+                    name = "plan.yml"
+                    data = (root / "examples/test-plan.yml").read_bytes()
+                    if tamper:
+                        data = data.replace(b"value: feature", b"value: baseline")
+                else:
+                    name = ".platform"
+                    key, = [k for k, v in items.items() if v["itemId"] == path.split("/")[-2]]
+                    data = (root / "workspace" / key / name).read_bytes()
+                return {"definition": {"parts": [{"path": name, "payloadType": "InlineBase64",
+                                                  "payload": b64encode(data).decode()}]}}
+            return original(path, body, **kwargs)
+
+        def history(path):
+            if not path.endswith("/jobs/instances"):
+                return pages(path)
+            if not self.api.deployments:
+                return []
+            return [dict(id=path.split("/")[-3], itemId=path.split("/")[-3], status="Completed",
+                         startTimeUtc="2026-01-01T12:00:00Z", endTimeUtc="2026-01-01T12:00:00Z")]
+
+        with patch.object(self.api, "call", side_effect=call), patch.object(self.api, "pages", side_effect=history):
+            return self.promote()
+
+    def test_beta_plan_runs_only_in_test_and_never_starts_duplicate_jobs(self):
+        receipt = self.experiment()
+        self.assertEqual(receipt["actionEvidence"], "Requires manual correlation")
+        self.assertEqual(receipt["operation"], "deployment")
+        body, = self.api.deployments
+        self.assertEqual(body["items"], [{"sourceItemId": "Dev-NB_Gold_Publish", "itemType": "Notebook"}])
+        self.assertEqual(receipt["jobs"], [self.api.items["Test"][k]["itemId"] for k in (r.FLOW, r.VALIDATOR)])
+        self.assertFalse(self.api.jobs)
+        with self.assertRaisesRegex(ValueError, "stops after Test"):
+            self.promote(receipt)
+
+    def test_wrong_plan_wrong_window_or_failed_action_never_falls_back(self):
+        for args, reason in [({"tamper": True}, "reviewed group"), ({"value_set": "dev"}, "value set"),
+                             ({"fail": True}, "Failed action")]:
+            with self.assertRaisesRegex(ValueError, reason):
+                self.experiment(**args)
+            self.assertFalse(self.api.jobs)
+            self.assertFalse(self.api.deployments)
+
+    def test_beta_action_evidence_requires_one_new_job_each_in_order(self):
+        job = dict(id="job", itemId="flow", status="Completed", startTimeUtc="2026-01-01T12:00:00Z",
+                   endTimeUtc="2026-01-01T12:01:00Z")
+        validator = dict(job, id="second", itemId="validator")
+        pending = {"items/flow/jobs/instances": set(), "items/validator/jobs/instances": set()}
+        for rows in ([validator, validator], [dict(validator, status="Failed")], [job], [validator]):
+            api = Mock(deadline=0)
+            api.pages.side_effect = [[job], rows]
+            with self.assertRaises(ValueError):
+                plan_experiment.completed_jobs(api, pending)
+        api = Mock(deadline=0)
+        api.pages.side_effect = [[job], []]
+        with self.assertRaisesRegex(TimeoutError, "Monitor"):
+            plan_experiment.completed_jobs(api, pending)
+
+    @patch("plan_experiment.time.sleep")
+    def test_beta_history_waits_for_both_jobs_and_rejects_replacement(self, sleep):
+        pending = {"items/flow/jobs/instances": {"old"}, "items/validator/jobs/instances": set()}
+        flow = dict(id="new", itemId="flow", status="Completed", endTimeUtc="2026-01-01T12:01:00.1234567")
+        validator = dict(id="check", itemId="validator", status="Completed", startTimeUtc="2026-01-01T12:02:00Z")
+        api = Mock(deadline=float("inf"))
+        api.pages.side_effect = [[{"id": "old"}], [], [flow], [dict(validator, status="InProgress")],
+                                 [flow], [validator]]
+        self.assertEqual(plan_experiment.completed_jobs(api, pending), ["new", "check"])
+        self.assertEqual(sleep.call_count, 2)
+        api.pages.side_effect = [[flow], [], [dict(flow, id="another")], [validator]]
+        with self.assertRaisesRegex(ValueError, "Ambiguous"):
+            plan_experiment.completed_jobs(api, pending)
 
     def test_unsynced_dev_stops_release_without_writing_git(self):
         self.api.head = "baseline"

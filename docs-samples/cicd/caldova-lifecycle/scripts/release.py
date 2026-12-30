@@ -1,10 +1,10 @@
-"""Verify the baseline or promote the reviewed Gold change in live Fabric.
+"""Verify readiness or promote reviewed items in live Fabric.
 
 The hosted workflow runs `python scripts/release.py baseline` to check the
 seeded workspaces without deploying. The `test` target deploys the selection
 in release.json, processes Test data and writes test-receipt.json. After
 approval, `production` rechecks that receipt and promotes from Test.
-These last two targets change live workspaces. Don't run them during setup.
+Only the hosted Test-only rehearsal should deploy during setup.
 """
 
 import argparse
@@ -17,18 +17,19 @@ import time
 from urllib.parse import unquote, urlsplit
 from uuid import UUID
 
+import release_history
+from scope_check import MODEL, reviewed, solution
+
 FABRIC = "https://api.fabric.microsoft.com/v1/"
 POWER_BI = "https://api.powerbi.com/v1.0/myorg/"
 WAREHOUSE = "Caldova_Gold.Warehouse"
 BOOTSTRAP = "NB_Bootstrap_Warehouse.Notebook"
-GOLD = "NB_Gold_Publish.Notebook"
-MODEL = "Caldova_Recall_Model.SemanticModel"
-REPORT = "Caldova_Drug_Recall_Overview.Report"
+GOLD = solution.GOLD
+REPORT = solution.REPORT
 FLOW = "PL_Orchestrate_Recall_Medallion.DataPipeline"
 VALIDATOR = "NB_Validate_Environment.Notebook"
-SELECTION = {GOLD}
-REQUIRED = SELECTION | {
-    WAREHOUSE, BOOTSTRAP, MODEL, REPORT,
+REQUIRED = {
+    WAREHOUSE, BOOTSTRAP, MODEL, REPORT, GOLD,
     FLOW, VALIDATOR, "VL_Caldova.VariableLibrary", "Caldova_Bronze.Lakehouse",
     "Caldova_Silver.Lakehouse", "NB_Common.Notebook", "NB_Bronze_Ingest.Notebook",
     "NB_Silver_Transform.Notebook", "NB_Refresh_Caldova_Model.Notebook",
@@ -294,11 +295,13 @@ def check_pairs(before, after):
 
 
 def deployment(source, target, before, after, manifest):
-    require(manifest["items"] == sorted(SELECTION), "Expected the complete 90-day selection.")
+    selected = manifest["items"]
+    require(selected and selected == sorted(set(selected)) and set(selected) <= {GOLD, REPORT},
+            "Missing, duplicate or unsupported release selection.")
     check_pairs(before, after)
     return {
         "sourceStageId": source["id"], "targetStageId": target["id"],
-        "note": "Caldova 90-day calculation: " + manifest["commit"],
+        "note": "Caldova: " + manifest["commit"],
         "items": [{"sourceItemId": before[key]["itemId"], "itemType": before[key]["itemType"]}
                   for key in manifest["items"]],
     }
@@ -321,18 +324,23 @@ def check_bindings(client, workspace, items):
     return datasets
 
 
-def verify_cards(client, datasets, *, baseline=False, dev=False):
-    query = 'EVALUATE ROW("Open", [Ongoing Recalls], "Aged", [Ongoing 90+ Days])'
-    expected = {"[Open]": 3 if dev else 2}
-    expected["[Aged]"] = (1 if dev else 0) if baseline else (2 if dev else 1)
-    data = client.request(datasets + "executeQueries", {"queries": [{"query": query}],
+def verify_cards(client, datasets, stage, expected=None):
+    data = client.request(datasets + "executeQueries", {"queries": [{"query": solution.QUERY}],
                           "serializerSettings": {"includeNulls": True}},
                           power_bi=True).json()
     result, = data["results"]
     table, = result["tables"]
-    require(not any("error" in part for part in (data, result, table)) and
-            table["rows"] == [expected], f"Expected model results: {expected}.")
-    return table["rows"][0]
+    require(not any("error" in part for part in (data, result, table)) and len(table["rows"]) == 1,
+            f"{stage}: couldn't query the model.")
+    actual = table["rows"][0]
+    require(set(actual) == {"[Open]", "[Aged]"} and all(type(n) is int for n in actual.values()),
+            f"{stage}: missing or invalid model results.")
+    if expected is None:
+        print(f"{stage} baseline: {actual}")
+    else:
+        print(f"{stage}: expected={expected}, actual={actual}")
+        require(actual == expected, f"{stage}: Expected model results: {expected}. Got {actual}.")
+    return actual
 
 
 def stamp(items):
@@ -362,28 +370,46 @@ def baseline_check(client, pipeline, workspaces, head):
         if previous:
             check_pairs(previous, items)
         datasets = check_bindings(client, stage["workspaceId"], items)
-        cards = verify_cards(client, datasets, baseline=True, dev=stage["order"] == 0)
-        print(f"{stage['displayName']} baseline: {cards}")
+        verify_cards(client, datasets, stage["displayName"])
         previous = items
 
 
 def promote(client, pipeline, workspaces, manifest, production, receipt):
+    plan = manifest.get("testPlan")
+    require(manifest["target"] in ("test", "production") and
+            (not production or (manifest["target"] == "production" and not plan)),
+            "This release stops after Test.")
     stages = stages_for(client, pipeline, workspaces)
     source, target = stages[1:] if production else stages[:2]
     before = inventory(client, pipeline, source)
     after = inventory(client, pipeline, target)
     body = deployment(source, target, before, after, manifest)
+    expected = manifest["expected"]
+    workspace = target["workspaceId"]
     if not production:
         verify_dev(client, source["workspaceId"], manifest["commit"])
+        datasets = check_bindings(client, source["workspaceId"], before)
+        verify_cards(client, datasets, "Dev", expected["Dev"])
     else:
         require(receipt["manifest"] == manifest and receipt["pipeline"] == pipeline and
                 receipt["workspaces"] == workspaces and receipt["tested"] == stamp(before),
                 "Test has changed or the receipt is for another run. Retest.")
         datasets = check_bindings(client, source["workspaceId"], before)
-        require(verify_cards(client, datasets) == receipt["cards"], "Test results changed.")
-    workspace = target["workspaceId"]
+        require(verify_cards(client, datasets, "Test", expected["Test"]) == receipt["cards"],
+                "Test results changed.")
+    check_bindings(client, workspace, after)
+    path = pipeline + "/deploy"
+    if plan:
+        import plan_experiment
+        require(manifest["target"] == "test" and manifest["items"] == [GOLD]
+                and manifest["state"] == "feature", "Unsupported Test plan selection.")
+        pending = plan_experiment.prepare(client, workspace, after, plan)
+        body["options"] = {"deploymentPlan": {"itemId": plan, "referenceType": "ByItemId"}}
+        path += "?beta=true"
+    if not production:
+        verify_dev(client, source["workspaceId"], manifest["commit"])
     print(f"Promoting to {target['displayName']}: {manifest['items']}", flush=True)
-    operation = client.call(pipeline + "/deploy", body)
+    operation = client.call(path, body)
     require(operation.get("status") == "Succeeded", "Deployment did not succeed.")
     if not production:
         verify_dev(client, source["workspaceId"], manifest["commit"])
@@ -393,18 +419,30 @@ def promote(client, pipeline, workspaces, manifest, production, receipt):
     check_pairs(before, current)
     require(all(current[k].get("lastDeploymentTime") and
                 current[k]["lastDeploymentTime"] != after[k].get("lastDeploymentTime")
-                for k in SELECTION), "Missing fresh deployment evidence. Inspect stage history.")
+                for k in manifest["items"]), "Missing fresh deployment evidence. Inspect stage history.")
+    require(all(current[k].get("lastDeploymentTime") == after[k].get("lastDeploymentTime")
+                for k in REQUIRED - set(manifest["items"])), "Unexpected deployment outside the selection.")
     datasets = check_bindings(client, workspace, current)
-    jobs = [
-        client.job(workspace, current[FLOW]["itemId"], "Pipeline"),
-        client.job(workspace, current[VALIDATOR]["itemId"], "RunNotebook",
-                   parameters={"EXPECTED_STATE": {"type": "string", "value": "feature"}}),
-    ]
-    cards = verify_cards(client, datasets)
-    print(f"{target['displayName']} verified: {cards}")
-    return {"manifest": manifest, "pipeline": pipeline, "workspaces": workspaces,
-            "operation": operation.get("operationId") or operation.get("id"),
-            "tested": stamp(current), "jobs": jobs, "cards": cards}
+    if plan:
+        jobs = plan_experiment.completed_jobs(client, pending)
+    else:
+        jobs = [
+            client.job(workspace, current[FLOW]["itemId"], "Pipeline"),
+            client.job(workspace, current[VALIDATOR]["itemId"], "RunNotebook",
+                       parameters={"EXPECTED_STATE": {"type": "string", "value": manifest["state"]}}),
+        ]
+    stage = target["displayName"]
+    cards = verify_cards(client, datasets, stage, expected[stage])
+    result = {"manifest": manifest, "pipeline": pipeline, "workspaces": workspaces,
+              "operation": operation.get("operationId") or operation.get("id"),
+              "tested": stamp(current), "jobs": jobs, "cards": cards}
+    if plan:
+        require(result["operation"], "Missing deployment operation ID. Inspect the Test history.")
+        result["actionEvidence"] = "Requires manual correlation"
+        print("Test model matched. Confirm the job IDs against the deployment plan action history.")
+    else:
+        print(f"{target['displayName']} verified: {cards}")
+    return result
 
 
 def main():
@@ -417,17 +455,26 @@ def main():
     if args.target == "configure-git":
         configure_git(Client(), workspaces[0], head)
         return
+    anchor = os.environ["CALDOVA_BASE"]
     if args.target == "baseline":
+        require(head == anchor and os.environ["CALDOVA_ENABLED"].lower() == "false",
+                "Run the manual baseline on the initial dev commit with releases disabled.")
         baseline_check(Client(), pipeline, workspaces, head)
+        release_history.record(head, anchor, pipeline, workspaces)
         return
     manifest = json.loads(Path("release.json").read_text())
-    require(manifest == {"commit": head, "items": sorted(SELECTION)}, "Wrong revision or item set.")
+    require(manifest == reviewed(anchor, release=True), "Wrong revision, solution tests or item set.")
     production = args.target == "production"
     path = Path("test-receipt.json")
     receipt = json.loads(path.read_text()) if production else None
+    if not production:
+        prior = release_history.previous_run(manifest["parent"], anchor, pipeline, workspaces)
+        print(f"Verified parent in run {prior}.")
     result = promote(Client(), pipeline, workspaces, manifest, production, receipt)
     if not production:
         path.write_text(json.dumps(result, indent=2) + "\n")
+    if not manifest.get("testPlan") and (production or manifest["target"] == "test"):
+        release_history.record(head, anchor, pipeline, workspaces)
 
 
 if __name__ == "__main__":

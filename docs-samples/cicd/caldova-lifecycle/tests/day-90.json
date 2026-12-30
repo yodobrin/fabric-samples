@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "target": "production",
+  "state": "feature",
+  "day90": {"recall": "A", "days": 90, "countsAsAged": true},
+  "expected": {
+    "Dev": {"[Open]": 3, "[Aged]": 2},
+    "Test": {"[Open]": 2, "[Aged]": 1},
+    "Production": {"[Open]": 2, "[Aged]": 1}
+  }
+}

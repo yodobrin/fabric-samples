@@ -88,10 +88,16 @@ stages:
                       target: test
                   - publish: test-receipt.json
                     artifact: tested
+                  - bash: |
+                      set -eu
+                      route=$(python -c 'import json; print(json.load(open("test-receipt.json"))["manifest"]["target"])')
+                      echo "##vso[task.setvariable variable=target;isOutput=true]$route"
+                    name: route
         - job: Review
           pool: server
           timeoutInMinutes: 1500
           dependsOn: Test
+          condition: and(succeeded(), eq(dependencies.Test.outputs['Test.route.target'], 'production'))
           steps:
             - task: ManualValidation@1
               timeoutInMinutes: 1440
@@ -101,13 +107,14 @@ stages:
                 allowApproversToApproveTheirOwnRuns: false
                 instructions: >-
                   Resume starts the Production job without another approval.
-                  Confirm the analyst verified two ongoing recalls and one aged recall
-                  in Test for this run. Reject if the receipt differs, Test changed,
+                  Confirm the analyst matched the Test report to this run's reviewed
+                  tests/solution.json. Reject if the receipt differs, Test changed,
                   or the analyst hasn't confirmed the results.
                 onTimeout: reject
         - job: Production
           timeoutInMinutes: 100
-          dependsOn: Review
+          dependsOn: [Test, Review]
+          condition: and(succeeded(), eq(dependencies.Review.result, 'Succeeded'), eq(dependencies.Test.outputs['Test.route.target'], 'production'))
           steps:
             - template: scripts/promote-steps.yml
               parameters:

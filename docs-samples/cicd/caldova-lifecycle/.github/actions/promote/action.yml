@@ -19,8 +19,16 @@ runs:
     - shell: bash
       run: pip install -r requirements-release.txt
     - shell: bash
+      id: promote
       run: python scripts/release.py "$TARGET"
       env:
         TARGET: ${{ inputs.target }}
         AZURE_CLIENT_ID: ${{ inputs.client-id }}
         AZURE_TENANT_ID: ${{ inputs.tenant-id }}
+        CALDOVA_HISTORY_TOKEN: ${{ github.token }}
+    - uses: actions/upload-artifact@v4
+      if: steps.promote.outputs.checkpoint != ''
+      with:
+        name: ${{ steps.promote.outputs.checkpoint }}
+        path: checkpoint.txt
+        if-no-files-found: error

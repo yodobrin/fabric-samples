@@ -20,8 +20,8 @@ Your first goal is to open `Caldova_Drug_Recall_Overview` in Dev.
 On the **Recall Overview** page, look for four total recalls, three
 ongoing recalls, and **1** on **Ongoing 90+ Days**.
 
-**Preview:** The Azure Pipelines walkthrough completed through practice
-Production. The GitHub Actions path hasn't been verified end to end.
+**Review candidate:** An earlier Azure Pipelines walkthrough reached
+practice Production. Neither provider has run this revision end to end.
 Use only dedicated practice workspaces, never business data. The sample
 replaces tables, even in the practice workspace named Production.
 
@@ -30,14 +30,15 @@ replaces tables, even in the practice workspace named Production.
 1. [Set up Dev](SETUP.md) on protected `dev`. The first import creates
    the Warehouse. A one-time setup pull request adds the model, report
    and deployment plan. Verify the original report in Dev.
-2. [Develop the fix](RUNBOOK.md) on `feature/aged-recalls`. Open a pull
-   request back to `dev`. For continuous integration (CI), you can stop
-   after the checks and review. Leave the pull request open.
-3. For continuous delivery (CD), [prepare Test and Production](SETUP.md#3-seed-test-and-production-once)
-   from the unchanged Dev workspace. Verify the release identity and
-   original reports, then merge that same feature pull request. The
-   workflow promotes only the Gold notebook, with separate approvals
-   for Test and Production.
+2. **Setup owner:** [Prepare Test and Production](SETUP.md#3-seed-test-and-production-once)
+   once. Verify the release identity and original reports. Rehearse a
+   comment-only notebook change through Test. Hand the verified commit,
+   report links and successful run to the developer. Leave Preview empty.
+3. **Returning developer:** [Start with the fix](RUNBOOK.md) on
+   `feature/aged-recalls`. Include the reviewed solution test with the
+   notebook. Squash merge when approved. The operator verifies Dev and
+   approves Test. An independent approver reviews the analyst's evidence
+   before authorizing Production.
 
 ## What to expect
 
@@ -121,8 +122,8 @@ intact. An item ID from a workspace URL isn't a Git logical ID.
 
 `Caldova_Drug_Recall_Overview` is a one-page report on drug recalls
 from the Caldova Gold Warehouse. The card, measure and Warehouse column
-already exist. The local model address stays in Preview. Only the Gold
-calculation goes into review.
+already exist. The local model address stays in Preview. Review the Gold
+calculation and [solution expectations](tests/solution.json) together.
 
 The code and synthetic fixture are covered by the MIT license in the
 `microsoft/fabric-samples` repository root.
@@ -157,12 +158,12 @@ in the Git reader setup.
   Review the operator, tenant, release app and subscription before replacing
   the last five settings in `infra/terraform/azure-devops/terraform.tfvars`.
   Keep the output private. The script doesn't edit files or create resources.
-* **Get release variables.** From the clone root before merging the feature,
+* **Get release variables.** From the clone root at the initial setup commit,
   run `python scripts/release-settings.py --pipeline` for Azure DevOps or
   GitHub Actions. For a pipeline managed by `azure-devops-ci`, run
   `python scripts/release-settings.py --release-block` instead. Both read
-  Fabric IDs from Terraform and check the current `dev` commit against
-  the feature branch. Neither command saves variables or starts a run.
+  Fabric IDs from Terraform and check `HEAD` and `origin/dev` against
+  the remote `dev`. Neither command saves variables or starts a run.
 * **Connect the local model.** `python scripts/configure-presentation.py --from-terraform`
   reads the Dev workspace ID from Terraform and looks up `Caldova_Gold`
   in Fabric. It copies the model, report, and full plan into `workspace/`
@@ -205,15 +206,16 @@ locally is optional. The pull request build runs them on a hosted agent.
   checks. `--base <commit>` also checks the Git changes against that commit.
   The release job adds `--release` to write the selection to `release.json`.
 * `python examples/rehearse.py` starts from an unconfigured sample and
-  demonstrates the failing case and the fix in a temporary Git repository.
-  It checks that only the Gold notebook would ship. It doesn't deploy.
+  demonstrates the setup rehearsal, failing boundary case, fix and subsequent
+  report-only layout change in a temporary Git repository. It doesn't deploy.
 
 **Hosted workflow only:** The Azure Pipelines `configure-git` target selects
 the Git reader connection for the release app. `python scripts/release.py baseline` verifies the
-seeded stages and report values without deploying. The workflow uses `test`
+seeded stages and displays model values without asserting totals. The workflow uses `test`
 instead of `baseline` to deploy to Test and record `test-receipt.json`.
 After approval, `production` verifies that receipt and promotes from Test.
 Both deployment targets process data in live practice workspaces.
+The [Test-only beta plan experiment](examples/test-plan.md) is separate.
 
 ## Maintainer checks
 

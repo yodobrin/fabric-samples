@@ -10,6 +10,9 @@ concurrency:
   group: caldova-practice-release
   cancel-in-progress: false
 env:
+  CALDOVA_BASE: ${{ vars.CALDOVA_BASE }}
+  CALDOVA_ENABLED: ${{ vars.CALDOVA_ENABLED }}
+  CALDOVA_EXPERIMENT_PLAN: ${{ vars.CALDOVA_EXPERIMENT_PLAN }}
   CALDOVA_PIPELINE_ID: ${{ vars.CALDOVA_PIPELINE_ID }}
   CALDOVA_DEV_ID: ${{ vars.CALDOVA_DEV_ID }}
   CALDOVA_TEST_ID: ${{ vars.CALDOVA_TEST_ID }}
@@ -60,15 +63,19 @@ jobs:
           if-no-files-found: error
   test:
     needs: prepare
+    outputs:
+      target: ${{ steps.route.outputs.target }}
     runs-on: ubuntu-latest
     environment: caldova-test
     timeout-minutes: 100
     permissions:
+      actions: read
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
@@ -85,8 +92,12 @@ jobs:
             release.json
             test-receipt.json
           if-no-files-found: error
+      - id: route
+        run: |
+          python -c 'import json; print("target=" + json.load(open("test-receipt.json"))["manifest"]["target"])' >> "$GITHUB_OUTPUT"
   production:
     needs: test
+    if: needs.test.outputs.target == 'production'
     runs-on: ubuntu-latest
     environment: caldova-production
     timeout-minutes: 100
@@ -96,6 +107,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:

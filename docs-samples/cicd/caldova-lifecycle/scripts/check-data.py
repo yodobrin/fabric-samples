@@ -3,7 +3,7 @@
 
 Run `python scripts/check-data.py` with Python 3.11, Java 17 and the packages
 in requirements-data.txt. It checks both reporting windows against the
-original calculation. After correcting Gold, add `--enhanced` to require
+reviewed solution tests. Before correcting Gold, add `--enhanced` to require
 that recalls aged exactly 90 days count. No Fabric jobs or storage are used.
 """
 
@@ -170,7 +170,8 @@ def check_publish_and_gate(spark, silver, frame, enhanced):
     print(f"PASS {state}: insert parameters, independent Silver comparison and negative cases")
 
 
-def check_window(spark, window, params, gate, enhanced):
+def check_window(spark, window, params, gate, spec):
+    enhanced = spec["state"] == "feature"
     start = window["windowStart"]
     wide = start == OCTOBER
     bronze = run_cells("Bronze_Ingest", "reports", "bronze_df", spark=spark, **params)
@@ -215,10 +216,15 @@ def check_window(spark, window, params, gate, enhanced):
         (r.recall_number, r.report_date.isoformat(), r.status,
          (date.fromisoformat(AS_OF) - r.recall_initiation_date).days) for r in accepted
     ), recalls)
+    if enhanced:
+        case = spec["day90"]
+        check("day-90 example", (case["recall"], case["days"]), ("A", 90))
+        check("day-90 inclusion", case["countsAsAged"] is True, True)
 
     # Month, class, category, recalls, firms, ongoing, latest report, aged ongoing.
     groups = [
-        ("2024-12-01", "Class I", "Contamination or sterility", 2, 1, 2, "2024-12-02", int(enhanced)),
+        ("2024-12-01", "Class I", "Contamination or sterility", 2, 1, 2, "2024-12-02",
+         int(case["countsAsAged"]) if enhanced else 0),
         ("2024-12-01", "Class II", "Labeling or packaging", 1, 1, 0, "2024-12-03", 0),
     ]
     if wide:
@@ -233,7 +239,8 @@ def check_window(spark, window, params, gate, enhanced):
     ongoing = sum(r.ongoing_recall_count for r in summary)
     check("ongoing", ongoing, window["ongoingRecallCount"])
     aged = sum(r.aged_recall_count for r in summary)
-    check("aged", aged, window["enhancedAgedRecallCount" if enhanced else "baselineAgedRecallCount"])
+    for stage in (["Dev"] if wide else ["Test", "Production"]):
+        check(f"{stage} cards", {"[Open]": ongoing, "[Aged]": aged}, spec["expected"][stage])
     detail = f"ongoing={ongoing}, aged={aged}"
     print(f"PASS {'/'.join(window['valueSets'])}: Bronze={len(raw)}, Silver={len(accepted)}, "
           f"rejected={len(rejected)} ({ratio:.2%}), Gold groups={len(summary)}, {detail}")
@@ -248,6 +255,7 @@ def main():
     if sys.version_info[:2] != (3, 11):
         raise SystemExit("Use Python 3.11 and install requirements-data.txt.")
     expected = read_json(ROOT / "sample-manifest.json")["expectedResults"]
+    spec = read_json(ROOT / "tests" / ("day-90.json" if args.enhanced else "solution.json"))
     gate, inputs = check_settings(expected)
     os.environ["PYSPARK_PYTHON"] = sys.executable
     os.environ["SPARK_LOCAL_IP"] = "127.0.0.1"
@@ -260,7 +268,7 @@ def main():
         java = spark.sparkContext._jvm.java.lang.System.getProperty("java.specification.version")
         check("Java version", java, "17")
         for window in expected["windows"]:
-            check_window(spark, window, inputs[window["windowStart"]], gate, args.enhanced)
+            check_window(spark, window, inputs[window["windowStart"]], gate, spec)
     finally:
         spark.stop()
 

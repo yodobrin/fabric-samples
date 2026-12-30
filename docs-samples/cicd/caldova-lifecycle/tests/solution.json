@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "target": "production",
+  "state": "baseline",
+  "expected": {
+    "Dev": {"[Open]": 3, "[Aged]": 1},
+    "Test": {"[Open]": 2, "[Aged]": 0},
+    "Production": {"[Open]": 2, "[Aged]": 0}
+  }
+}

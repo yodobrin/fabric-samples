@@ -179,7 +179,7 @@ only when the same plan creates Dev. Verify the import before continuing.
 After approved provisioning, check the assignments and save the Terraform
 outputs privately. Return to the private repository root.
 
-Keep Test and Production empty until the feature pull request passes.
+Keep Test and Production empty until you verify the original Dev report.
 
 ## 2. Build Dev as the original team would
 
@@ -315,8 +315,9 @@ you add next.
 3. Open a pull request to `dev`. In the validation log, find
    `Changed workspace items:`. Expect the three folders you just staged,
    not the items from the later report exercise. After independent
-   approval and successful checks, merge it. Save the full commit ID from
-   `git fetch origin` followed by `git rev-parse origin/dev`. In Dev,
+   approval and successful checks, squash merge it. Run `git fetch origin`,
+   `git switch dev`, then `git merge --ff-only origin/dev`. Save the full
+   commit ID from `git rev-parse HEAD` as the initial anchor. In Dev,
    select **Source control** > **Updates** > **Update all**. Verify all 18
    [sample items](sample-manifest.json) and no pending changes.
 4. From the clone root, check that the live report uses the Dev model
@@ -335,8 +336,10 @@ you add next.
    Use the default single sign-on connection for your own check in Dev.
 5. Run `PL_Orchestrate_Recall_Medallion` with the defaults, then
    `NB_Validate_Environment` in `gate` mode with `EXPECTED_STATE` set to
-   `baseline`. Expect `PASS`, four total and
-   three ongoing recalls. Open `Caldova_Drug_Recall_Overview`. On the
+   `baseline`. Expect just `PASS`. Failures include diagnostics. For
+   automation, `RETURN_REPORT=True` returns JSON on success. `REPORT_SINK`
+   optionally saves a report for either outcome. Open
+   `Caldova_Drug_Recall_Overview`. Expect four total and three ongoing recalls. On the
    **Recall Overview** page, clear all filters and verify **Ongoing 90+ Days**
    shows **1**. A blank or missing card means you don't have the starting
    point for this exercise.
@@ -345,12 +348,13 @@ The pipeline passes the active library values to Bronze, runs Silver and
 Gold, then refreshes the local model once. Standalone Bronze post-actions
 use Dev defaults. Do not substitute a plan run for the pipeline in Test.
 
-Continue to [branch-out and pull request validation](RUNBOOK.md#1-branch-out-and-verify-the-change).
-Return here before merging the feature pull request if you want to deploy.
+Keep Preview empty. Give the setup owner the Dev commit, report link,
+workspace and deployment pipeline IDs. Finish the release path before
+the developer starts the fix.
 
 ## 3. Seed Test and Production once
 
-Keep the approved feature pull request open. Confirm Dev still matches
+Confirm Dev still matches
 the commit you saved. Your personal sign-in can work even if the release
 app can't query the Dev model.
 
@@ -468,20 +472,16 @@ types. Check the identity used by notebook activities, not just the caller.
 After configuring federation, [give the release app Git access in Dev](#give-the-release-app-git-access-in-dev).
 Pull request validation doesn't use the app.
 
-Run the settings commands from the clone root before merging the feature.
+Run the settings commands from the clone root before rehearsal.
 They read the Fabric workspace and deployment pipeline IDs and verify
-that the feature commit is directly on the current `dev` on `origin`.
+that `HEAD` and `origin/dev` match the current `dev` on `origin`.
 Compare the printed base with your saved starting commit.
 Keep the output private. The commands don't save files or start a run.
 
-If `dev` advanced after branch-out, keep releases disabled. Fetch `origin`
-and review the intervening commits with the repository owner. Even if
-`/workspace` is unchanged, the settings script won't accept a feature
-based on an older commit. Establish the new Dev baseline, then repeat
-[branch-out and review](RUNBOOK.md#1-branch-out-and-verify-the-change)
-from that commit using an empty Preview workspace. Preserve the old work
-before reusing the branch name. Regenerate the settings and rerun the
-hosted baseline. Don't override the base to bypass the comparison.
+If `dev` advanced before rehearsal, keep releases disabled. Fetch `origin`
+and reconcile the intervening commits with the repository owner. Check
+all stages and repeat the hosted baseline at the agreed setup commit.
+After rehearsal, never reset `CALDOVA_BASE` to bypass a failed check.
 
 ### GitHub Actions
 
@@ -845,9 +845,72 @@ If the Dev model query returns HTTP 401 after Git verification, check
 the [Dev cloud connection](#3-seed-test-and-production-once) and the
 release app's model permissions before repeating the baseline.
 
-**Ready to merge:** Dev shows three ongoing recalls and one aged recall.
-Test and Production each show two ongoing and zero aged. The hosted baseline check
-passed and releases are still disabled. [Return to the open pull request](RUNBOOK.md#merge-the-verified-change).
+**Ready to rehearse:** Manually compare the logged results with the
+reports. The baseline tests access, not correctness. Dev should show three
+ongoing recalls and one aged recall. Test and Production should each show
+two ongoing and zero aged. Keep the successful run and its `verified-`
+artifact. The Test job reads the previous run's artifacts through Actions
+read access or the Azure Pipelines build identity's **View builds** access.
+Don't expire or remove that evidence between releases.
+
+## 5. Rehearse through Test
+
+1. **DevOps engineer:** Confirm the hosted baseline, `CALDOVA_BASE` and
+   `origin/dev` identify the same commit. From a clean clone, run
+   `git fetch origin` and `git switch -c setup/rehearsal origin/dev`.
+   In `workspace/NB_Gold_Publish.Notebook/notebook-content.py`, insert
+   just the comment shown immediately below the existing parameter:
+
+   ```python
+   run_mode = "full"
+   # Verify the release path.
+   ```
+
+   In `tests/solution.json`, change only `"target": "production"` to
+   `"target": "test"`. Don't change the expected counts.
+
+   ```console
+   git add workspace/NB_Gold_Publish.Notebook/notebook-content.py tests/solution.json
+   git --no-pager diff --cached
+   git commit -m "Rehearse the release through Test"
+   git push -u origin setup/rehearsal
+   ```
+
+2. Open a pull request to `dev`. Have the reviewer confirm both edits and
+   the passing checks. Enable releases only now:
+   * **Terraform-managed Azure pipeline:** In the `release` block of
+     `infra/terraform/azure-devops-ci/terraform.tfvars`, set `enabled = true`.
+     Run `terraform -chdir=infra/terraform/azure-devops-ci apply`. Confirm
+     only an in-place pipeline update. This restores the YAML push trigger.
+   * **Manual Azure pipeline:** In the YAML editor, select **...** next
+     to **Run** > **Triggers** > **Continuous integration**. Select the
+     repository, clear the YAML trigger override and save without queuing.
+     Set `CALDOVA_ENABLED` to `true` under **Variables**.
+   * **GitHub Actions:** Set the repository variable `CALDOVA_ENABLED` to `true`.
+3. Squash merge into unchanged `dev`. Find the push run. Check `release.json`
+   for the merge ID, the anchor as parent, `target: test`, and only
+   `NB_Gold_Publish.Notebook`. Don't merge another change yet.
+4. **Dev operator:** While Test waits for approval, select **Update all**
+   in Dev. Confirm the comment is present, the merged commit is synced
+   and no changes remain. Run `PL_Orchestrate_Recall_Medallion`. Refresh
+   the unfiltered report visuals. Expect **3 ongoing and 1 aged**.
+   Approve only Test in the matching run, not a manual baseline.
+5. **Analyst:** Compare `test-receipt.json` with the refreshed Test report:
+   **2 ongoing and 0 aged**. Confirm the notebook comment in Test, no
+   Production approval or deployment, and unchanged Production cards.
+   If anything differs, stop. Check connections and job history before
+   retrying. The rehearsal doesn't exercise Production approval or jobs.
+6. **DevOps engineer:** Hand the successful run, new `dev` commit and
+   workspace links to the [developer](RUNBOOK.md). Keep the anchor fixed,
+   releases enabled and Preview empty.
+
+**If the rehearsal fails:** Hold the developer handoff. Save the first error
+and check the deployment history. If no deployment started, repair the
+connection or permission and retry the failed job on the same commit.
+Check the exact comment in Dev before approval and in Test after deployment.
+If Fabric doesn't preserve it, or a partial deployment leaves the result
+uncertain, don't merge a second rehearsal or move `CALDOVA_BASE`. Stop,
+retain the evidence and follow the [recovery instructions](RUNBOOK.md#failure-evidence-and-cleanup).
 
 [table]: workspace/Caldova_Gold.Warehouse/dbo/Tables/monthly_recall_summary.sql
 [project]: workspace/Caldova_Gold.Warehouse/Caldova_Gold.sqlproj

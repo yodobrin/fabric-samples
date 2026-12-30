@@ -7,9 +7,10 @@ tags: [fabric, git, deployment-pipelines]
 
 # Release the Caldova report change
 
-Start with [Dev set up](SETUP.md#2-build-dev-as-the-original-team-would)
-on `dev`. Confirm three ongoing recalls and one aged recall. Keep the
-starting commit ID and leave releases disabled.
+**Developer:** Start with the [completed rehearsal](SETUP.md#5-rehearse-through-test).
+Match the run to `origin/dev`, check Dev is clean and Preview empty,
+and confirm three ongoing recalls and one aged recall in Dev. Don't
+repeat setup, change release settings or move `CALDOVA_BASE`.
 
 This exercise writes to real practice workspaces and replaces tables.
 Sign in to Fabric with the account you used for setup.
@@ -38,47 +39,33 @@ Sign in to Fabric with the account you used for setup.
    pull request. The table already has the nullable column.
 2. [Make and review the change](examples/README.md). Check Preview's
    source before processing. Commit only `NB_Gold_Publish` in Fabric.
-   Leave the model's source change in Preview.
+   Leave the model's source change in Preview. In the local clone, add
+   the regression test to that branch with `python examples/prepare-fix.py`.
 3. Open a PR from `feature/aged-recalls` to `dev`. Verify that the hosted
    checks list only the Gold notebook and show `aged=2` for `Default/dev`
    and `aged=1` for `test/prod`. Confirm the Dev connection hasn't changed.
    Have the team lead compare the calculation, card and both counts with the
-   proposed change. Leave the PR open without auto-complete.
-
-**Stopping after CI?** Once the checks pass and the lead approves, you
-can stop without merging or configuring release access.
+   proposed change in `tests/solution.json`. Keep auto-complete off.
 
 ### Merge the verified change
 
-1. [Seed Test and Production and verify the runner](SETUP.md#3-seed-test-and-production-once)
-   before merging. Both targets should show two ongoing and zero aged.
-2. Verify that `CALDOVA_BASE`, `dev`, and the feature commit's parent
-   match the successful baseline run. If `dev` moved, keep releases
-   disabled and [repeat the setup checks](SETUP.md#4-set-up-the-runner-and-check-the-baseline).
-   Confirm
-   the PR checks and approval are current and the independent Production
-   approver is configured (`CALDOVA_APPROVERS` in Azure Pipelines).
-3. After the manual baseline passes and you have release approval:
-   - **Terraform-managed Azure pipeline:** Set `enabled = true` in the
-     `release` block of `infra/terraform/azure-devops-ci/terraform.tfvars`.
-     Run `terraform -chdir=infra/terraform/azure-devops-ci apply` from the
-     clone root. Confirm only an in-place pipeline update. This restores
-     the YAML push trigger and sets `CALDOVA_ENABLED` to `true`.
-   - **Manually managed Azure pipeline:** In the YAML editor, select
-     **...** next to **Run** > **Triggers**. Under **Continuous integration**,
-     select your repository. Clear the YAML trigger override and save
-     without queuing. Set `CALDOVA_ENABLED` to `true` under **Variables**.
-   - **GitHub Actions:** Set `CALDOVA_ENABLED` to `true`.
-4. Keep build validation required. Have someone other than the Production
-   approver merge the feature PR into `dev`. Record the resulting commit ID.
+Confirm the latest verified run matches `dev`, no release is active,
+and only the Gold comparison and solution test changed. Check `target`
+is `production` and `state` is `feature`. When checks and review pass,
+have someone other than the Production approver squash merge into `dev`.
+Record the resulting commit ID. Don't merge another change during release.
 
 ## 2. Decide whether to promote
 
 Both runners run [the same CI](scripts/ci.py). `fabric-cicd` identifies
-changed items. Git independently checks the base, changed paths and clean
-checkout. This exercise expects one comparison change in the Gold notebook.
+changed items since the squash commit's first parent. Git independently
+checks the original anchor, changed paths and clean checkout. The Test job
+requires the previous successful checkpoint for this installation. For
+the fix, that parent is the rehearsal commit. For a later layout-only PR,
+the selected item is the report, not the notebook. The layout PR must add
+the new `cardPosition` assertion and keep the corrected counts.
 The report, Warehouse, bootstrap notebook and model must already
-exist and be paired. They aren't part of this deployment.
+exist and be paired. None moves with the Gold fix.
 This is not a general dependency resolver. A full deploy is never the
 fallback for missing history, a deletion or an unexpected change.
 
@@ -88,12 +75,14 @@ doesn't pause, stop and check the environment protections in [setup](SETUP.md).
 
 1. Match `release.json` in the `release` artifact to the merge SHA and
    the Gold notebook. Confirm that `dev` still points to that commit.
-2. In Dev, open **Source control**. Start from the verified `CALDOVA_BASE`
+2. In Dev, open **Source control**. Start from the verified parent
    revision. Expect only the Gold notebook in the manifest. Stop
    for conflicts, local edits, deletions or any other changes.
    As the operator, select **Update all** and
    wait for it to finish. Confirm there are no pending changes. Keep Dev
-   unchanged through deployment.
+   unchanged through deployment. Run `PL_Orchestrate_Recall_Medallion`,
+   wait for refresh and select **Refresh visuals** in the unfiltered Dev
+   report. Expect **3 ongoing and 2 aged**. Stop on a mismatch.
 3. Approve only the waiting Test handoff for that run. In Azure Pipelines,
    select **Approve** on the `caldova-practice` environment check. When
    **Test** succeeds, leave **Review** paused until you verify Test.
@@ -101,7 +90,8 @@ doesn't pause, stop and check the environment protections in [setup](SETUP.md).
 
 [The shared runner](scripts/release.py) reads Dev Git status. It stops if
 the check fails, either Git head differs from the merge SHA or changes
-remain. It never updates Dev. It calls [Deploy Stage Content][deploy] with
+remain. It never updates Dev. It checks the Dev model against the PR's
+expected results before calling [Deploy Stage Content][deploy] with
 only the Dev Gold notebook ID. It rechecks Git status, pairing and bindings, then
 runs the data pipeline and validation with `EXPECTED_STATE=feature` in Test.
 The plan's default `baseline` check expects the original strict comparison. It must
@@ -143,6 +133,22 @@ Test writes, use one runner, and don't edit Test during approval. Deployment
 timestamps and model queries cannot detect every portal edit. If in doubt,
 reject, restore the reviewed content, retest and request fresh approval.
 
+### Try a report-only change after the fix
+
+Start from the verified Production release on `dev`. In a new branch,
+give the aging label more room. In `workspace/Caldova_Drug_Recall_Overview.Report`,
+open `definition/pages/caldovaRecallOverview/visuals/6cbf05bb0d702e43e206/visual.json`.
+Change only `position.width` from `232` to `242`.
+Copy the full updated `position` object into a new top-level `cardPosition`
+property in `tests/solution.json`. Keep the day-90 test and totals.
+
+Review and squash merge both files together. Follow the same approvals,
+but expect **only the report** in the selection and in Dev's updates.
+Check the wider card and unchanged corrected counts in Dev and Test
+before approving Production, then in Production. CI checks the saved
+layout, not the rendered report. For an offline example, see
+[the rehearsal](examples/rehearse.py).
+
 ## Failure, evidence and cleanup
 
 - A timeout isn't a rollback. Check the logged operation and job IDs in
@@ -150,9 +156,22 @@ reject, restore the reviewed content, retest and request fresh approval.
   moved but processing failed, repair the binding or access first, then
   rerun the target checks. Don't manufacture a receipt or bypass approval.
 - If `dev` advanced, stop and review the newer run. If Dev isn't clean
-  or the sync failed, reconcile Dev before retrying. A failed second Git
+  or the sync failed, reconcile Dev before retrying. A failed post-deploy Git
   check means definitions might already be in Test. Inspect deployment
   history and retest before approving anything.
+- If a checkpoint is missing, check the previous run, provider read
+  permissions, retained artifacts, anchor and workspace IDs. A failed,
+  skipped or unverified release isn't a baseline. Don't bypass the gate
+  by changing the anchor. Preserve the evidence and reconcile the stages
+  with the owner before a new attempt. A direct commit outside `workspace/`
+  doesn't start a release and breaks the chain. The runner checks up to
+  100 recent matching runs. Only initial setup can use an earlier successful
+  manual baseline for the same commit and installation.
+- If you can't recover the same run, stop the exercise. Preserve the run
+  and stage history. Disable releases, then start from the original ZIP
+  in a new private repository and new disposable workspaces. Don't reuse
+  a partially deployed environment. If Fabric changed the comment on sync,
+  report that difference and wait for a corrected sample before restarting.
 - If pairing or scope
   differs, stop and reconcile the baseline. Do not unassign a workspace
   to fix pairing: that can discard deployment rules and history.

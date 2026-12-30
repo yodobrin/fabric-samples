@@ -7,8 +7,7 @@ parameters:
     default: none
 steps:
   - checkout: self
-    ${{ if in(parameters.target, 'configure-git', 'baseline') }}:
-      fetchDepth: 0
+    fetchDepth: 0
   - ${{ if in(parameters.target, 'test', 'production') }}:
     - download: current
       artifact: release
@@ -30,6 +29,8 @@ steps:
   - task: AzureCLI@2
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      ${{ if eq(parameters.target, 'test') }}:
+        CALDOVA_HISTORY_TOKEN: $(System.AccessToken)
       ${{ if eq(parameters.target, 'configure-git') }}:
         CALDOVA_GIT_CONNECTION_ID: ${{ parameters.gitConnectionId }}
     inputs:
@@ -37,3 +38,7 @@ steps:
       scriptType: bash
       scriptLocation: inlineScript
       inlineScript: python scripts/release.py ${{ parameters.target }}
+  - ${{ if ne(parameters.target, 'configure-git') }}:
+    - publish: checkpoint.txt
+      artifact: $(checkpoint)
+      condition: and(succeeded(), ne(variables['checkpoint'], ''))

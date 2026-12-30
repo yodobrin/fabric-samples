@@ -59,16 +59,16 @@ class PipelineSettingsTests(unittest.TestCase):
     def setUp(self):
         self.workspaces = {stage: str(uuid4()) for stage in ("Dev", "Test", "Production", "Preview")}
         self.pipeline = str(uuid4())
-        self.base, self.tip = "a" * 40, "b" * 40
-        self.parents = f"{self.tip} {self.base}"
+        self.base = "a" * 40
+        self.local = f"{self.base}\n{self.base}"
         self.stdout = io.StringIO()
 
     def command(self, cmd, **kwargs):
         if cmd[0] == "git":
             if cmd[1] == "ls-remote":
-                return f"{self.tip}\trefs/heads/feature/aged-recalls\n{self.base}\trefs/heads/dev\n"
-            self.assertEqual(cmd[1:], ["rev-list", "-1", "--parents", "refs/remotes/origin/feature/aged-recalls"])
-            return self.parents
+                return f"{self.base}\trefs/heads/dev\n"
+            self.assertEqual(cmd[1:], ["rev-parse", "HEAD", "refs/remotes/origin/dev"])
+            return self.local
         self.assertEqual((cmd[0], *cmd[2:4]), ("terraform", "output", "-json"))
         if cmd[-1] == "pipeline_id":
             self.assertEqual(cmd[1], "-chdir=infra/terraform/azure-devops-ci")
@@ -103,7 +103,7 @@ class PipelineSettingsTests(unittest.TestCase):
             self.run_script("--release-block", " , ")
         with patch.dict(self.workspaces, Test=self.workspaces["Dev"]), self.assertRaisesRegex(SystemExit, "distinct"):
             self.run_script("--pipeline")
-        for self.parents in [f"{self.tip} {'c' * 40}", f"{'d' * 40} {self.base}", f"{self.tip} {self.base} {self.tip}"]:
-            with self.assertRaisesRegex(SystemExit, "part 2"):
+        for self.local in [f"{self.base} {'c' * 40}", f"{'d' * 40} {self.base}", ""]:
+            with self.assertRaisesRegex(SystemExit, "current dev"):
                 self.run_script("--pipeline")
         self.assertEqual(self.stdout.getvalue(), "")

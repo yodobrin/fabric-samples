@@ -1,0 +1,19 @@
+$schema: https://developer.microsoft.com/json-schemas/fabric/item/deploymentPlan/definition/plan/1.0.0/schema.json
+version: 1.0.0
+groups:
+  - name: PublishGold
+    logicalId: 496b0876-d38b-4ea4-86f4-9c75f7d1254b
+    postActions:
+      - name: ProcessTest
+        job:
+          type: Execute
+          logicalId: 64e2b38e-5d3b-a2ed-40b4-f9a527ba5995
+      - name: ValidateTest
+        dependsOn:
+          - actionName: ProcessTest
+        job:
+          type: Execute
+          logicalId: c77be660-106f-4ff1-863b-ff449467c0d9
+          parameters:
+            - name: EXPECTED_STATE
+              value: feature

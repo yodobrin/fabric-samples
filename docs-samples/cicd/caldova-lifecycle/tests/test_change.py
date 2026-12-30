@@ -15,7 +15,8 @@ from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import ci
+import scope_check
+from scope_check import solution
 
 MODEL = "Caldova_Recall_Model.SemanticModel/definition"
 GOLD = "NB_Gold_Publish.Notebook/notebook-content.py"
@@ -28,7 +29,7 @@ class ChangeTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
-        self.root = Path(scratch.name)
+        self.root = Path(scratch.name).resolve()
         for name in ("workspace", "templates", "scripts", "examples"):
             shutil.copytree(ROOT / name, self.root / name, ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copyfile(ROOT / "sample-manifest.json", self.root / "sample-manifest.json")
@@ -94,36 +95,76 @@ class ChangeTests(unittest.TestCase):
         self.check_presentation()
 
     def test_query_not_title_selects_the_aging_measure(self):
-        ci.check_aging_card(self.workspace)
-        path, = [p for p in (self.workspace / ci.VISUALS).glob("*/visual.json")
+        solution.check_aging_card(self.workspace)
+        path, = [p for p in (self.workspace / solution.VISUALS).glob("*/visual.json")
                  if "Ongoing 90+ Days" in p.read_text()]
         card = json.loads(path.read_bytes())
         values = card["visual"]["query"]["queryState"]["Values"]["projections"]
         values[0]["field"]["Measure"]["Property"] = "Ongoing Recalls"
         path.write_text(json.dumps(card))
         with self.assertRaisesRegex(ValueError, "existing card"):
-            ci.check_aging_card(self.workspace)
+            solution.check_aging_card(self.workspace)
 
     def test_review_rejects_setup_or_incomplete_change(self):
         card = "workspace/report/visual.json"
-        for paths in ([], [card], [ci.NOTEBOOK, card], [ci.NOTEBOOK, f"workspace/{MODEL}/expressions.tmdl"]):
+        for paths in ([], [card], [solution.NOTEBOOK], [solution.NOTEBOOK, card],
+                      [solution.NOTEBOOK, f"workspace/{MODEL}/expressions.tmdl"]):
             with self.assertRaisesRegex(ValueError, "Review"):
-                ci.check_exercise("dev", paths)
+                solution.check_change(paths, Mock(), {})
 
     def test_review_rejects_unrelated_notebook_edits(self):
-        original = b'("recall_initiation_date") > 90)\n'
-        changed = original.replace(b"> 90", b">= 90") + b"# unrelated\n"
-        with patch.object(ci.subprocess, "check_output", side_effect=[original, changed]):
+        original = '("recall_initiation_date") > 90)\n'
+        (self.root / solution.NOTEBOOK).write_text(original.replace("> 90", ">= 90") + "# unrelated\n")
+        with patch.object(solution, "ROOT", self.root):
             with self.assertRaisesRegex(ValueError, "Change only"):
-                ci.check_exercise("dev", [ci.NOTEBOOK])
+                solution.check_change([solution.NOTEBOOK, solution.CONTRACT],
+                                      Mock(side_effect=['{"target":"test","state":"baseline"}', original]),
+                                      json.loads((ROOT / "tests/day-90.json").read_bytes()))
 
     def test_review_rejects_reverted_model_address_in_history(self):
-        original = ci.BOUNDARY.encode()
-        with patch.object(ci.subprocess, "check_output",
-                          side_effect=[original, ci.CORRECTED.encode()]), \
-                patch.object(ci, "git", side_effect=["", "model edit"]):
+        with patch.object(scope_check, "git", side_effect=[
+                str(ROOT), "dev", "head", "dev", "", solution.NOTEBOOK, "model", "", "model edit"]):
             with self.assertRaisesRegex(ValueError, "feature history"):
-                ci.check_exercise("dev", [ci.NOTEBOOK])
+                scope_check.reviewed("dev")
+
+    def test_release_rejects_deleted_items_setup_drift_and_a_moved_anchor(self):
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=self.root, text=True).strip()
+
+        def commit():
+            git("add", ".")
+            git("-c", "user.name=Practice", "-c", "user.email=local@example.invalid",  # pii-allow
+                "-c", "commit.gpgSign=false", "commit", "-qm", "Review change")
+            return git("rev-parse", "HEAD")
+
+        git("init", "-q")
+        contract = self.root / solution.CONTRACT
+        contract.parent.mkdir()
+        spec = json.loads((ROOT / "tests/day-90.json").read_bytes())
+        spec.pop("day90")
+        spec.update(state="baseline")
+        contract.write_text(json.dumps(spec))
+        notebook = self.root / solution.NOTEBOOK
+        notebook.write_text(solution.MARKER + solution.BOUNDARY)
+        anchor = commit()
+        (self.root / "config").write_text("not a workspace change")
+        setup = commit()
+        with patch.object(scope_check, "ROOT", self.root), patch.object(scope_check, "WORKSPACE", self.workspace), \
+                patch.object(solution, "ROOT", self.root), patch.dict("os.environ", CALDOVA_EXPERIMENT_PLAN=""):
+            with self.assertRaisesRegex(ValueError, "separate review"):
+                scope_check.reviewed(anchor, release=True)
+            notebook.write_text(solution.MARKER + solution.COMMENT + solution.BOUNDARY)
+            contract.write_text(json.dumps(dict(spec, target="test")))
+            rehearsal = commit()
+            with self.assertRaisesRegex(ValueError, "first release"):
+                scope_check.reviewed(anchor, release=True)
+            self.assertEqual(scope_check.reviewed(setup, release=True)["items"], [solution.GOLD])
+            with self.assertRaisesRegex(ValueError, "earlier ancestor"):
+                scope_check.reviewed(rehearsal, release=True)
+            git("rm", "-qr", f"workspace/{solution.REPORT}")
+            commit()
+            with self.assertRaisesRegex(ValueError, "deletions"):
+                scope_check.reviewed(setup, release=True)
 
     def test_preview_source_action(self):
         notebook = self.workspace / "NB_Configure_Preview_Source.Notebook/notebook-content.py"
@@ -202,7 +243,7 @@ class ChangeTests(unittest.TestCase):
         self.assertIn("column aged_recall_count\n\t\tdataType: int64", model)
         self.assertIn("sourceColumn: aged_recall_count", model)
         self.assertIn("measure 'Ongoing 90+ Days' = SUM('monthly_recall_summary'[aged_recall_count])", model)
-        folder = self.workspace / ci.VISUALS
+        folder = self.workspace / solution.VISUALS
         page = json.loads((folder.parent / "page.json").read_bytes())
         visuals = [json.loads(path.read_bytes())["position"] for path in folder.glob("*/visual.json")]
         for visual in visuals:

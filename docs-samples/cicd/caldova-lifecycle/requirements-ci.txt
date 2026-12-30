@@ -1,4 +1,3 @@
 -r requirements-data.txt
 -r requirements-release.txt
 fabric-cicd==1.6.0
-PyYAML==6.0.3
