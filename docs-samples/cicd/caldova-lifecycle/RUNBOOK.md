@@ -1,11 +1,17 @@
 ---
 title: Release the Caldova report change
-date: 2026-12-30
+date: 2026-12-31
 status: preview
 tags: [fabric, git, deployment-pipelines]
 ---
 
 # Release the Caldova report change
+
+**Returning after a break?** [Reopen the original clone](SETUP.md#pause-and-resume-the-tutorial).
+If Preview already tracks `feature/aged-recalls`, check **Monitor** instead
+of branching out again. After a merge, reopen the run for that commit.
+If it timed out, [check what completed](#failure-evidence-and-cleanup)
+before retrying.
 
 **Developer:** Start with the [completed rehearsal](SETUP.md#5-rehearse-through-test).
 Match the run to `origin/dev`, check Dev is clean and Preview empty,

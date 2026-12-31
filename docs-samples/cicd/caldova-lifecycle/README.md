@@ -1,6 +1,6 @@
 ---
 title: "Microsoft Fabric CI/CD: From feature branch to production"
-date: 2026-12-30
+date: 2026-12-31
 status: preview
 tags: [fabric, cicd, deployment-pipelines]
 ---
@@ -26,6 +26,11 @@ Use only dedicated practice workspaces, never business data. The sample
 replaces tables, even in the practice workspace named Production.
 
 ## Start here
+
+**Working over several sessions?** Keep the original clone and the
+`caldova-infra` folder beside it. A new clone won't restore Terraform
+state. See [Pause and resume the tutorial](SETUP.md#pause-and-resume-the-tutorial)
+before closing your terminal.
 
 1. [Set up Dev](SETUP.md) on protected `dev`. The first import creates
    the Warehouse. A one-time setup pull request adds the model, report

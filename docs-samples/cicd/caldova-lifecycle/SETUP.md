@@ -1,6 +1,6 @@
 ---
 title: Set up the Caldova sample
-date: 2026-12-30
+date: 2026-12-31
 status: preview
 tags: [fabric, git, terraform, deployment-pipelines]
 ---
@@ -11,7 +11,60 @@ Sign in to [Microsoft Fabric](https://app.fabric.microsoft.com/home?experience=f
 your Fabric account. Confirm you're in the practice tenant and can create
 workspaces on the intended capacity, use Git integration and create a
 deployment pipeline. Use only disposable workspaces. The sample replaces
-tables and consumes capacity. Keep releases disabled during setup.
+tables and consumes capacity. Keep releases disabled until the rehearsal.
+
+## Pause and resume the tutorial
+
+Pause after a verified result, such as the first Dev report or the
+Test-only rehearsal. Wait for local commands to finish. Save your next
+step, clone path, branch, commit and any pull request or run link privately.
+Cloud resources remain in place. Charges and approval deadlines can continue.
+
+Keep each setup folder with its `terraform.tfstate`, input files and
+`.terraform.lock.hcl` until cleanup. Don't commit state, variable values
+or saved plans to Git. Paths are relative to the original clone root:
+
+* **Fabric:** `../caldova-infra` for the Azure Repos helper, or
+  `infra/terraform` if you applied the configuration there.
+* **Azure Pipelines and branch policies:** `infra/terraform/azure-devops-ci`.
+* **Release infrastructure:** `infra/terraform/azure-devops`.
+* **Git reader and connection:** `infra/terraform/git-reader` and its
+  `connection` subfolder each have separate state.
+
+In a new terminal:
+
+1. Open the original clone root. Restore any temporary `PATH` changes
+   and environment variables. If you created `.venv`, run
+   `source .venv/bin/activate` in Bash or `./.venv/Scripts/Activate.ps1`
+   in PowerShell on Windows.
+2. Run `git status --short --branch` and, after your first commit,
+   `git rev-parse HEAD`. Compare with your notes. Preserve unfinished edits.
+3. **Setup owner:** [Check your sign-in and capacity](infra/terraform/README.md#prepare-the-practice-tenant).
+   Run `terraform -chdir=<folder> state list` for each configuration you
+   already applied. Replace `<folder>` with its path above. For example:
+
+   ```console
+   terraform -chdir=infra/terraform/azure-devops-ci state list
+   ```
+
+   Expect the pipeline and both branch policies. For Fabric, expect the
+   workspaces and deployment pipeline. The list shows local records, not
+   live status. Verify the last result in the service before continuing.
+4. Resume at the next unfinished step. After the rehearsal, use the
+   [release guide](RUNBOOK.md). If you already merged, reopen the run for
+   that commit. Don't start another run. In Azure Pipelines, selecting
+   **Resume** in **Review** authorizes Production.
+
+**No state yet?** Before the first apply, a `.tfplan` is a proposal, not
+state. Keep the inputs and [review a fresh plan](infra/terraform/README.md#review-the-plan-before-you-apply).
+Don't rerun `prepare-terraform.py` to recreate an existing folder.
+
+**Apply interrupted or state missing after provisioning?** Stop. Check
+for an operation in progress. Compare state with actual resources before
+retrying. Don't reuse the plan. If state is missing, ask the setup owner
+to restore the matching private backup or reconcile the resources with
+Terraform. Don't apply or destroy from a fresh clone.
+See [Git setup recovery](infra/terraform/README.md#if-git-setup-fails).
 
 ## Fabric setup
 
